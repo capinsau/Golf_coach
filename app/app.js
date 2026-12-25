@@ -18,12 +18,12 @@ const OPTS = {
 };
 const set = { view: 'face', hand: 'right', model: 'full', height: 70 };
 try { const s = JSON.parse(localStorage.getItem('swing-settings') || '{}'); for (const k in OPTS) if (OPTS[k][1].some(o => o[0] === s[k])) set[k] = s[k]; if (s.height >= 48 && s.height <= 84) set.height = s.height; } catch {}
-const save = () => { try { localStorage.setItem('swing-settings', JSON.stringify(set)); } catch {} };
+const save = () => { try { localStorage.setItem('swing-settings', JSON.stringify(state.mine || set)); } catch {} };
 const seg = (name, list, cur) => list.map(([val, label]) => `<label><input type="radio" id="${name}-${val}" name="${name}" value="${val}"${val === cur ? ' checked' : ''}><span>${label}</span></label>`).join('');
 $('sets').innerHTML = Object.entries(OPTS).map(([k, [title, list]]) => `<fieldset><legend>${title}</legend><div class="seg">${seg(k, list, set[k])}</div></fieldset>`).join('');
 $('speeds').innerHTML = seg('speed', [['1', 'Full'], ['0.5', '½'], ['0.25', '¼'], ['0.125', '⅛']], '0.25');
 $('sets').addEventListener('change', e => {
-  set[e.target.name] = e.target.value;
+  set[e.target.name] = e.target.value; if (state.mine && e.target.name === 'model') state.mine.model = set.model;
   if (e.target.name === 'hand') state.cast = null;
   save(); guide(); draw(); if (state.frames.length) { showReport(); showNumbers(); }
 });
@@ -150,9 +150,15 @@ new ResizeObserver(fit).observe(document.documentElement);
 // ---- Choosing a video and the part to track
 const fail = m => { $('err').textContent = m || ''; $('err').hidden = !m; };
 const range = () => $('range').textContent = `Tracking ${secs(state.from)} to ${secs(state.to)}`;
-$('file').onchange = async e => {
-  const file = e.target.files[0]; e.target.value = ''; if (!file || state.busy) return;
-  const load = ++state.load; fail(); v.pause(); state.savedId = null; $('knote').value = ''; $('kday').value = dayOf(file.lastModified);
+$('file').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file && !state.busy) openVideo(file); };
+// A reopened swing brings its own angle, hand and height. state.mine holds the person's usual settings until they choose a new video.
+function useSettings(s) {
+  Object.assign(set, s); for (const k in OPTS) $(`${k}-${set[k]}`).checked = true; $('height').value = set.height; guide();
+}
+// kept: { swing, track } when reopening a saved swing, so it does not need tracking again.
+async function openVideo(file, kept) {
+  const load = ++state.load; fail(); v.pause(); state.savedId = null; state.cast = null; state.file = file; $('kvid').checked = false; $('knote').value = kept?.swing.note || ''; $('kday').value = kept?.swing.day || dayOf(file.lastModified);
+  if (kept) { state.mine ||= { ...set }; const { view, hand, height } = kept.track; useSettings({ view, hand, height }); } else if (state.mine) { useSettings(state.mine); state.mine = null; }
   if (state.url) URL.revokeObjectURL(state.url);
   $('marks').textContent = '';
   Object.assign(state, { frames: [], marks: null, url: URL.createObjectURL(file), shown: 0 });
@@ -166,8 +172,14 @@ $('file').onchange = async e => {
   $('guide').hidden = true; $('box').hidden = $('play').hidden = false; $('fl').textContent = 'Choose another video'; fit();
   setBusy(true); $('busy').hidden = true;
   const fps = await findRate(); if (load !== state.load) return;
-  setBusy(false); Object.assign(state, { fps, from: 0, to: v.duration }); range(); v.currentTime = 0; $('trim').hidden = false;
-};
+  setBusy(false); Object.assign(state, { fps, from: 0, to: v.duration }); $('trim').hidden = false; $('go').textContent = kept ? 'Track again' : 'Track my swing';
+  if (!kept) { range(); v.currentTime = 0; return; }
+  const { touched, ...track } = kept.track; Object.assign(state, track, { touched: new Set(touched), steadied: true, pick: 'setup', savedId: kept.swing.id }); range();
+  $('kvid').checked = true; $('meas').hidden = false; goTo('setup'); showNumbers(); showReport(); $('kmsg').textContent = '';
+}
+const KEEP = ['fps', 'sampled', 'from', 'to', 'frames', 'marks', 'found', 'unsure', 'cut', 'slow', 'slowSet'];
+const trackData = () => ({ ...Object.fromEntries(KEEP.map(k => [k, state[k]])), touched: [...state.touched], view: set.view, hand: set.hand, height: set.height,
+  cast: state.cast?.done ? { list: state.cast.list, steps: state.cast.steps, done: state.cast.done, now: null, before: null } : null });
 const edge = (k, t) => { state[k] = t; if (state.to - state.from < 0.3) { k === 'from' ? state.to = v.duration : state.from = 0; } range(); };
 $('sIn').onclick = () => edge('from', Math.min(state.shown, v.duration - 0.3)); $('sOut').onclick = () => edge('to', Math.max(state.shown, 0.3));
 $('sAll').onclick = () => { state.from = 0; state.to = v.duration; range(); };
@@ -249,7 +261,7 @@ function showReport() {
 const LABEL = { setup: 'Setup', top: 'Top', impact: 'Impact', finish: 'Finish' };
 $('height').innerHTML = Array.from({ length: 37 }, (_, i) => i + 48).map(h => `<option value="${h}">${Math.floor(h / 12)}\u2032${h % 12}\u2033 (${Math.round(h * 2.54)} cm)</option>`).join('');
 $('height').value = set.height;
-$('height').onchange = e => { set.height = +e.target.value; save(); showNumbers(); };
+$('height').onchange = e => { set.height = +e.target.value; if (state.mine) state.mine.height = set.height; save(); showNumbers(); };
 $('slow').onchange = e => { state.slow = +e.target.value; state.slowSet = true; showNumbers(); showReport(); };
 const aspect = () => v.videoWidth / v.videoHeight;
 function locate() {
@@ -447,19 +459,31 @@ $('cnext').onclick = () => castOn(false); $('cskip').onclick = () => castOn(true
 function dayOf(ms) { const d = new Date(ms > 1e12 && ms <= Date.now() ? ms : Date.now()), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; }
 const nice = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
 const label = s => nice(s.day) + (s.note ? `, ${s.note}` : '');
-const store = {
+const store = { // 'swings' holds pictures and numbers; 'videos' holds the videos people chose to keep, with their tracking
   db: null,
-  open() { return this.db ||= new Promise((ok, no) => { const r = indexedDB.open('golf-swings', 1); r.onupgradeneeded = () => r.result.createObjectStore('swings', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = r.onblocked = () => no(r.error); }); },
-  async run(mode, fn) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction('swings', mode), q = fn(t.objectStore('swings')); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); },
-  all() { return this.run('readonly', s => s.getAll()); },
-  put(list) { return this.run('readwrite', s => { list.forEach(x => s.put(x)); }); },
-  del(id) { return this.run('readwrite', s => { s.delete(id); }); }
+  open() {
+    return this.db ||= new Promise((ok, no) => {
+      const r = indexedDB.open('golf-swings', 2);
+      r.onupgradeneeded = () => { for (const n of ['swings', 'videos']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); };
+      r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); this.db = null; }; ok(r.result); };
+      r.onerror = () => no(r.error); r.onblocked = () => no(Object.assign(new Error('blocked'), { name: 'OtherTab' }));
+    });
+  },
+  async run(names, mode, fn) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction(names, mode), q = fn(...names.map(n => t.objectStore(n))); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); },
+  all() { return this.run(['swings'], 'readonly', s => s.getAll()); },
+  put(list) { return this.run(['swings'], 'readwrite', s => { list.forEach(x => s.put(x)); }); },
+  del(id) { return this.run(['swings', 'videos'], 'readwrite', (s, w) => { s.delete(id); w.delete(id); }); },
+  videoIds() { return this.run(['videos'], 'readonly', w => w.getAllKeys()); },
+  video(id) { return this.run(['videos'], 'readonly', w => w.get(id)); },
+  putVideo(x) { return this.run(['videos'], 'readwrite', w => { w.put(x); }); },
+  delVideo(id) { return this.run(['videos'], 'readwrite', w => { w.delete(id); }); }
 };
+const mb = n => n < 1e6 ? 'under 1 MB' : `${Math.round(n / 1e6)} MB`;
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-let swings = [], hv = 'face', hp = 'top', canStore = true;
+let swings = [], videos = new Set(), openId = null, hv = 'face', hp = 'top', canStore = true;
 function showKeep() {
   const r = state.result; $('keep').hidden = !canStore || !r || r.wrongView || r.flipped; if ($('keep').hidden) return;
-  $('kgo').textContent = state.savedId ? 'Update saved swing' : 'Save swing'; if (!state.savedId) $('kmsg').textContent = '';
+  $('kgo').textContent = state.savedId ? 'Update saved swing' : 'Save swing'; if (!state.savedId) $('kmsg').textContent = ''; $('kvs').textContent = state.file ? `(${mb(state.file.size)})` : '';
 }
 $('kgo').onclick = async () => {
   if (state.busy || !state.result) return;
@@ -475,19 +499,28 @@ $('kgo').onclick = async () => {
     const id = state.savedId || `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const s = H.clean({ id, day: $('kday').value || dayOf(), saved: swings.find(q => q.id === id)?.saved || Date.now(), view, hand: set.hand, note: $('knote').value.trim(), focus: p?.title || '', nums: H.numbers(r, view, noSetup), pics });
     await store.put([s]); navigator.storage?.persist?.().catch(() => {});
-    state.savedId = id; hv = view; $('kmsg').textContent = 'Saved. It is in Your swings below.'; await loadSwings();
+    state.savedId = id; hv = view; $('kmsg').textContent = await keepVideo(id); await loadSwings();
   } catch (e) { console.error(e); $('kmsg').textContent = e?.name === 'QuotaExceededError' ? 'There is no room left. Delete some saved swings and try again.' : 'That did not save. Please try again.'; }
   finally { state.busy = false; $('kgo').disabled = false; if (load === state.load) { showKeep(); v.currentTime = Math.min(v.duration, state.marks[state.pick] + 0.4 / state.fps); } }
 };
+// The pictures and numbers are already safe by now, so a video that does not fit only costs the video.
+async function keepVideo(id) {
+  const had = videos.has(id), file = state.file;
+  try {
+    if (!$('kvid').checked) { if (had) await store.delVideo(id); return had ? 'Saved, and the video was removed.' : 'Saved. It is in Your swings below.'; }
+    if (!had) { const e = await navigator.storage?.estimate?.().catch(() => null); if (e?.quota && e.quota - e.usage < file.size * 1.1) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); }
+    await store.putVideo({ id, file, size: file.size, track: trackData() }); return 'Saved with its video. It is in Your swings below.';
+  } catch (e) { console.error(e); return `Your pictures and numbers are saved, but the video is not. ${e?.name === 'QuotaExceededError' ? 'There is not enough room for it.' : 'This browser would not keep it.'}`; }
+}
 async function loadSwings() {
-  try { swings = H.order((await store.all()).map(H.clean).filter(Boolean)); } catch (e) { console.error(e); canStore = false; showKeep(); }
+  try { swings = H.order((await store.all()).map(H.clean).filter(Boolean)); videos = new Set(await store.videoIds()); } catch (e) { console.error(e); canStore = false; state.otherTab = e?.name === 'OtherTab'; showKeep(); }
   if (swings.length && !swings.some(s => s.view === hv)) hv = swings.at(-1).view;
   showHistory();
 }
 function options(sel, list, want) { sel.replaceChildren(...list.map(s => { const o = el('option', label(s)); o.value = s.id; return o; })); sel.value = want; }
 function showHistory() {
   $('hbody').hidden = !swings.length; $('bout').disabled = !swings.length;
-  $('hempty').textContent = !canStore ? 'This browser is not letting the page keep anything, so swings cannot be saved here. Private browsing often causes this.' : swings.length ? '' : 'Nothing saved yet. Track a swing, then save it to compare it with the next one.'; $('hempty').hidden = !$('hempty').textContent;
+  $('hempty').textContent = state.otherTab ? 'This app is open in another tab. Close that one, then reload this page to see your swings.' : !canStore ? 'This browser is not letting the page keep anything, so swings cannot be saved here. Private browsing often causes this.' : swings.length ? '' : 'Nothing saved yet. Track a swing, then save it to compare it with the next one.'; $('hempty').hidden = !$('hempty').textContent;
   if (!swings.length) return;
   $('hview').innerHTML = seg('hv', [['face', 'Face-on'], ['dtl', 'Down the line']], hv); $('cpos').innerHTML = seg('hp', H.PICS.map(p => [p, LABEL[p]]), hp);
   const mine = swings.filter(s => s.view === hv), a = $('ca').value, b = $('cb').value, has = id => mine.some(s => s.id === id);
@@ -496,15 +529,44 @@ function showHistory() {
   state.oldLast = mine.at(-1)?.id;
   const ms = H.forView(hv), tm = $('tm').value; $('tm').replaceChildren(...ms.map(m => { const o = el('option', m.name); o.value = m.id; return o; })); $('tm').value = ms.some(m => m.id === tm) ? tm : ms[0].id; showTrend();
   $('list').replaceChildren(...[...swings].reverse().map(s => {
-    const li = el('li'), im = s.pics.top ? el('img') : el('span'), tx = el('div'), del = el('button', 'Delete'); if (s.pics.top) { im.src = s.pics.top; im.alt = ''; }
-    tx.append(el('strong', label(s)), el('small', (s.view === 'face' ? 'Face-on' : 'Down the line') + (s.focus ? `. ${s.focus}` : '')));
-    del.setAttribute('aria-label', `Delete swing from ${label(s)}`);
-    del.onclick = async () => {
-      if (del.dataset.sure) { try { await store.del(s.id); if (state.savedId === s.id) { state.savedId = null; showKeep(); } await loadSwings(); } catch { del.textContent = 'Not deleted'; } return; }
-      del.dataset.sure = 1; del.textContent = 'Tap to confirm'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Delete'; }, 4000);
-    };
-    li.append(im, tx, del); return li;
+    const li = el('li'), op = el('button', null, 'open'), im = s.pics.top ? el('img') : el('span'), tx = el('span'); if (s.pics.top) { im.src = s.pics.top; im.alt = ''; }
+    tx.append(el('strong', label(s)), el('small', (s.view === 'face' ? 'Face-on' : 'Down the line') + (videos.has(s.id) ? '. Video kept' : '') + (s.focus ? `. ${s.focus}` : '')));
+    op.id = `open-${s.id}`; op.setAttribute('aria-expanded', s.id === openId); op.append(im, tx);
+    op.onclick = () => { openId = openId === s.id ? null : s.id; showHistory(); $(op.id).focus({ preventScroll: true }); if (openId) $(op.id).scrollIntoView({ block: 'nearest' }); };
+    const del = sure('Delete', async () => { await store.del(s.id); if (state.savedId === s.id) { state.savedId = null; showKeep(); } await loadSwings(); }); del.setAttribute('aria-label', `Delete swing from ${label(s)}`);
+    li.append(op, del); if (s.id === openId) li.append(details(s)); return li;
   }));
+}
+// A button that needs a second tap before it does anything.
+function sure(text, act) {
+  const b = el('button', text);
+  b.onclick = async () => {
+    if (b.dataset.sure) { try { await act(); } catch (e) { console.error(e); b.textContent = 'That did not work'; } return; }
+    b.dataset.sure = 1; b.textContent = 'Tap to confirm'; setTimeout(() => { delete b.dataset.sure; b.textContent = text; }, 4000);
+  };
+  return b;
+}
+function details(s) {
+  const box = el('div', null, 'det stack'), msg = el('p'); msg.setAttribute('role', 'status');
+  if (videos.has(s.id)) {
+    const row = el('div', null, 'row'), play = el('button', 'Play video', 'main');
+    play.onclick = async () => {
+      if (state.busy) return; msg.textContent = 'Opening';
+      try { const k = await store.video(s.id); if (!k) throw 0; msg.textContent = ''; $('box').parentElement.scrollIntoView({ block: 'start' }); await openVideo(k.file, { swing: s, track: k.track }); } catch (e) { console.error(e); msg.textContent = 'That video could not be opened.'; }
+    };
+    row.append(play, sure('Remove video', async () => { await store.delVideo(s.id); if (state.savedId === s.id) $('kvid').checked = false; await loadSwings(); })); box.append(row, msg);
+  }
+  const four = el('div', null, 'four');
+  for (const n of H.PICS) if (s.pics[n]) { const f = el('figure'), i = el('img'); i.src = s.pics[n]; i.alt = `${LABEL[n]}, ${label(s)}`; f.append(i, el('figcaption', LABEL[n])); four.append(f); }
+  const t = el('table'), h = el('tr'), th = x => { const e = el('th', x); e.scope = 'col'; return e; }, head = el('thead'), body = el('tbody'); h.append(th('Measure'), th('This swing'), th('Aim for')); head.append(h);
+  for (const m of H.forView(s.view)) { const x = s.nums[m.id]; if (x == null) continue; const tr = el('tr'), n = el('th', m.name); n.scope = 'row'; tr.append(n, el('td', m.show(x) + (H.off(m, x) ? '' : ' \u2713'), H.off(m, x) ? '' : 'better'), el('td', m.aim)); body.append(tr); }
+  t.append(head, body); box.append(four);
+  if (body.rows.length) box.append(t, el('p', '\u2713 means it is on target.', 'note'));
+  const r = s.focus && C.RULES.find(q => q.title === s.focus);
+  if (r) { const ol = el('ol'); ol.append(...r.steps.map(x => el('li', x))); box.append(el('h4', `To work on: ${r.title}`), el('p', r.why), el('strong', `Drill: ${r.drill}`), ol); }
+  else if (s.focus) box.append(el('h4', `To work on: ${s.focus}`));
+  if (!videos.has(s.id)) box.append(el('p', 'The video was not kept, so this swing cannot be played. To see it move, choose the original from your gallery.', 'note'));
+  return box;
 }
 const SAY = { better: 'Better', worse: 'Worse', same: 'About the same', fine: 'Fine in both', none: 'No comparison' };
 function showCompare() {

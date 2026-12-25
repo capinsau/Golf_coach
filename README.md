@@ -14,4 +14,4 @@ Swing tracker, positions and measurements, coaching, and saved swings. Runs enti
 
 The casting check (face-on only) asks the golfer to mark the club shaft on two or three frames.
 
-Saved swings live in the browser's IndexedDB, with a JSON backup file. There is no in-app recording: browsers cannot film at 240 frames a second.
+Saved swings live in the browser's IndexedDB, with a JSON backup file. Videos are kept only if asked, with their tracking, and are not in the backup. There is no in-app recording: browsers cannot film at 240 frames a second.
