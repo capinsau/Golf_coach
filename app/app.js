@@ -1,0 +1,306 @@
+import { FilesetResolver, PoseLandmarker } from './lib/vision_bundle.js';
+
+// The pose library reports usage statistics to Google; keep everything on this device instead.
+const send = globalThis.fetch.bind(globalThis);
+globalThis.fetch = (u, o) => /odml\.pa\.googleapis\.com/.test(u?.url ?? u) ? Promise.resolve(new Response('')) : send(u, o);
+
+const T = globalThis.Tracking, S = globalThis.Swing, $ = id => document.getElementById(id);
+const v = $('v'), c = $('c'), g = c.getContext('2d');
+const MAX_FRAMES = 700;
+const RED = '#ff5a4f', BLUE = '#3fc6ff', LIME = '#d9f25c';
+const state = { frames: [], fps: 30, from: 0, to: 0, busy: false, stop: false, body: true, path: true, shown: 0, url: null, load: 0 };
+
+// ---- Settings, remembered on this device
+const OPTS = {
+  view: ['Camera angle', [['face', 'Face-on'], ['dtl', 'Down the line']]],
+  hand: ['You swing', [['right', 'Right-handed'], ['left', 'Left-handed']]],
+  model: ['Tracking', [['full', 'Standard'], ['heavy', 'Finer, slower']]]
+};
+const set = { view: 'face', hand: 'right', model: 'full', height: 70 };
+try { const s = JSON.parse(localStorage.getItem('swing-settings') || '{}'); for (const k in OPTS) if (OPTS[k][1].some(o => o[0] === s[k])) set[k] = s[k]; if (s.height >= 48 && s.height <= 84) set.height = s.height; } catch {}
+const save = () => { try { localStorage.setItem('swing-settings', JSON.stringify(set)); } catch {} };
+const seg = (name, list, cur) => list.map(([val, label]) => `<label><input type="radio" id="${name}-${val}" name="${name}" value="${val}"${val === cur ? ' checked' : ''}><span>${label}</span></label>`).join('');
+$('sets').innerHTML = Object.entries(OPTS).map(([k, [title, list]]) => `<fieldset><legend>${title}</legend><div class="seg">${seg(k, list, set[k])}</div></fieldset>`).join('');
+$('speeds').innerHTML = seg('speed', [['1', 'Full'], ['0.5', '½'], ['0.25', '¼'], ['0.125', '⅛']], '0.25');
+$('sets').addEventListener('change', e => {
+  set[e.target.name] = e.target.value;
+  save(); guide(); draw(); if (state.frames.length) { showReport(); showNumbers(); }
+});
+
+// ---- Filming guide, seen from above with the target at the top
+function guide() {
+  const right = set.hand === 'right', face = set.view === 'face';
+  const X = x => right ? x : 300 - x;            // mirror for left-handers
+  const phone = face ? [X(262), 140, right ? -90 : 90] : [X(122), 236, 0];
+  const cone = face ? `${X(252)},140 ${X(70)},72 ${X(70)},208` : `${X(122)},226 ${X(62)},60 ${X(182)},60`;
+  $('plan').innerHTML = `
+    <polygon points="${cone}" fill="#fff" opacity=".14"/>
+    <path d="M${X(158)} 212V34" stroke="#fff" stroke-width="2" stroke-dasharray="5 6"/>
+    <path d="M${X(158)} 34V8" stroke="#fff" stroke-width="2.5"/><path d="M${X(158)} 8l${right ? 20 : -20} 7l${right ? -20 : 20} 7z" fill="#ff5a4f"/>
+    <text x="${X(right ? 184 : 184)}" y="24" fill="#fff" font-size="15" text-anchor="${right ? 'start' : 'end'}">Target</text>
+    <ellipse cx="${X(92)}" cy="116" rx="17" ry="7" fill="#0b2e19"/><ellipse cx="${X(92)}" cy="164" rx="17" ry="7" fill="#0b2e19"/>
+    <ellipse cx="${X(84)}" cy="140" rx="17" ry="33" fill="#d9f25c"/>
+    <path d="M${X(88)} 113L${X(120)} 137M${X(88)} 167L${X(120)} 143" stroke="#e8b48f" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="${X(99)}" cy="140" r="13" fill="#5a3a26"/><path d="M${X(120)} 140H${X(150)}" stroke="#dfe6e1" stroke-width="3"/>
+    <circle cx="${X(158)}" cy="140" r="4.5" fill="#fff"/>
+    <g transform="translate(${phone[0]} ${phone[1]}) rotate(${phone[2]})"><rect x="-15" y="-6" width="30" height="12" rx="3" fill="#111" stroke="#fff" stroke-width="2"/></g>
+    <text x="${face ? X(262) : X(122) + (right ? 24 : -24)}" y="${face ? 176 : 241}" fill="#fff" font-size="15" text-anchor="${face ? 'middle' : right ? 'start' : 'end'}">Phone</text>`;
+  $('gh').textContent = face ? 'Film from in front of you' : 'Film from behind your hands';
+  $('gl').innerHTML = [face ? 'Point the phone at your chest, square to the target line.' : 'Point the phone at the target, in line with your hands.',
+    'Rest it at hand height so it stays still.', 'Keep your head, feet and full arm swing in the picture.', 'Use slow motion if you can, in good light.'].map(s => `<li>${s}</li>`).join('');
+}
+
+// ---- Drawing
+const LINES = [[11, 12], [23, 24], [11, 23], [12, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
+function fit() {
+  if (!v.videoWidth) return;
+  const r = v.videoWidth / v.videoHeight, w = Math.min(document.documentElement.clientWidth, 1000, Math.max(260, innerHeight * 0.62) * r);
+  $('box').style.width = w + 'px'; $('box').style.height = w / r + 'px';
+  const d = Math.min(devicePixelRatio || 1, 3); c.width = Math.round(w * d); c.height = Math.round(w / r * d);
+  draw();
+}
+function draw() {
+  g.clearRect(0, 0, c.width, c.height);
+  const W = c.width, H = c.height, u = Math.max(2, Math.min(W, H) / 130), f = state.frames;
+  if (state.path && f.length) {
+    g.lineWidth = u * 0.9; g.strokeStyle = LIME; g.lineJoin = g.lineCap = 'round'; g.setLineDash([]); g.beginPath();
+    let pen = false;
+    for (const { t, p } of f) {
+      if (t > state.shown + 0.001) break;
+      if (!p) { pen = false; continue; }
+      const h = T.hands(p); if (!h) { pen = false; continue; }
+      pen ? g.lineTo(h[0] * W, h[1] * H) : g.moveTo(h[0] * W, h[1] * H); pen = true;
+    }
+    g.stroke();
+  }
+  const p = state.body && T.poseAt(f, state.shown);
+  if (!p) return;
+  const line = (a, b, col) => {
+    const sure = p[a][2] >= T.SEEN && p[b][2] >= T.SEEN;
+    g.beginPath(); g.moveTo(p[a][0] * W, p[a][1] * H); g.lineTo(p[b][0] * W, p[b][1] * H);
+    g.lineCap = sure ? 'round' : 'butt'; g.setLineDash(sure ? [] : [u * 2, u * 1.6]);
+    g.lineWidth = u * 2.1; g.strokeStyle = 'rgba(0,0,0,.45)'; g.stroke();
+    g.lineWidth = u * 1.3; g.strokeStyle = col; g.stroke();
+  };
+  LINES.forEach(([a, b]) => line(a, b, '#fff'));
+  const right = set.hand === 'right', L = right ? RED : BLUE, R = right ? BLUE : RED; // lead arm is the left one for right-handers
+  line(12, 14, R); line(14, 16, R); line(11, 13, L); line(13, 15, L);
+  g.setLineDash([]);
+  g.beginPath(); g.arc((p[7][0] + p[8][0]) / 2 * W, (p[7][1] + p[8][1]) / 2 * H, u * 5, 0, 7);
+  g.lineWidth = u * 1.1; g.strokeStyle = '#fff'; g.stroke();
+}
+// ---- Time and playback
+const RVFC = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+const secs = t => t.toFixed(2) + ' s';
+function show(t) {
+  state.shown = t; $('now').textContent = secs(t);
+  if (document.activeElement !== $('scrub') || !v.paused) $('scrub').value = Math.round(1000 * t / (v.duration || 1));
+  draw(); showPick();
+}
+if (RVFC) { const tick = (_, m) => { if (!state.busy) show(m.mediaTime); v.requestVideoFrameCallback(tick); }; v.requestVideoFrameCallback(tick); }
+else { const tick = () => { if (!state.busy && Math.abs(state.shown - v.currentTime) > 0.001) show(v.currentTime); requestAnimationFrame(tick); }; tick(); }
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// Move to time t and resolve with the time of the frame really shown there.
+function seek(t) {
+  return new Promise((ok, no) => {
+    let done = false, id;
+    const end = x => { if (done) return; done = true; clearTimeout(late); v.removeEventListener('seeked', on); if (RVFC) v.cancelVideoFrameCallback(id); x == null ? no(new Error('seek')) : ok(x); };
+    const on = () => RVFC ? setTimeout(() => end(v.currentTime), 90) : end(v.currentTime);
+    const late = setTimeout(() => end(null), 4000);
+    if (RVFC) id = v.requestVideoFrameCallback((_, m) => end(m.mediaTime));
+    v.addEventListener('seeked', on);
+    v.currentTime = Math.min(Math.max(t, 0), v.duration);
+  });
+}
+// Play a moment slowly and time the frames; this also makes phones load the picture.
+async function findRate() {
+  if (!RVFC) return 30;
+  const times = []; let on = true;
+  const f = (_, m) => { times.push(m.mediaTime); if (on) v.requestVideoFrameCallback(f); };
+  v.requestVideoFrameCallback(f); v.playbackRate = 0.25;
+  try { await v.play(); await wait(1300); } catch {}
+  on = false; v.pause();
+  return T.frameRate(times) || 30;
+}
+const speed = () => +document.querySelector('[name=speed]:checked').value;
+async function toggle() {
+  if (state.busy) return;
+  if (!v.paused) return v.pause();
+  if (v.currentTime >= state.to - 0.03 || v.currentTime < state.from - 0.05) v.currentTime = state.from;
+  v.playbackRate = speed(); try { await v.play(); } catch { fail('This browser would not play the video. Tap Play again.'); }
+}
+function step(n) { if (state.busy) return; v.pause(); v.currentTime = Math.min(v.duration, Math.max(0, state.shown + (n + 0.4) / state.fps)); }
+v.addEventListener('play', () => $('pp').textContent = 'Pause'); v.addEventListener('pause', () => $('pp').textContent = 'Play');
+v.addEventListener('timeupdate', () => { if (!state.busy && !v.paused && v.currentTime >= state.to) v.pause(); });
+$('pp').onclick = $('box').onclick = toggle; $('back').onclick = () => step(-1); $('fwd').onclick = () => step(1);
+$('speeds').onchange = () => v.playbackRate = speed();
+$('scrub').oninput = e => { if (state.busy) return; v.pause(); v.currentTime = e.target.value / 1000 * v.duration; };
+for (const [id, k] of [['tBody', 'body'], ['tPath', 'path']]) $(id).onclick = () => { state[k] = !state[k]; $(id).setAttribute('aria-pressed', state[k]); draw(); };
+addEventListener('keydown', e => {
+  if ($('play').hidden || /INPUT|BUTTON/.test(e.target.tagName)) return;
+  const f = { ' ': toggle, ArrowLeft: () => step(-1), ArrowRight: () => step(1) }[e.key]; if (f) { e.preventDefault(); f(); }
+});
+new ResizeObserver(fit).observe(document.documentElement);
+
+// ---- Choosing a video and the part to track
+const fail = m => { $('err').textContent = m || ''; $('err').hidden = !m; };
+const range = () => $('range').textContent = `Tracking ${secs(state.from)} to ${secs(state.to)}`;
+$('file').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file || state.busy) return;
+  const load = ++state.load; fail(); v.pause();
+  if (state.url) URL.revokeObjectURL(state.url);
+  $('marks').textContent = '';
+  Object.assign(state, { frames: [], marks: null, url: URL.createObjectURL(file), shown: 0 });
+  for (const id of ['play', 'rep', 'meas', 'trim', 'box']) $(id).hidden = true;
+  $('guide').hidden = false; draw();
+  try {
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; v.src = state.url; v.load(); setTimeout(no, 20000); });
+    if (load !== state.load) return;
+    if (!isFinite(v.duration) || !v.videoWidth) throw 0;
+  } catch { if (load === state.load) fail('This video could not be opened here. Try one from your phone\'s camera, or save it as an MP4 (H.264).'); return; }
+  $('guide').hidden = true; $('box').hidden = $('play').hidden = false; $('fl').textContent = 'Choose another video'; fit();
+  setBusy(true); $('busy').hidden = true;
+  const fps = await findRate(); if (load !== state.load) return;
+  setBusy(false); Object.assign(state, { fps, from: 0, to: v.duration }); range(); v.currentTime = 0; $('trim').hidden = false;
+};
+const edge = (k, t) => { state[k] = t; if (state.to - state.from < 0.3) { k === 'from' ? state.to = v.duration : state.from = 0; } range(); };
+$('sIn').onclick = () => edge('from', Math.min(state.shown, v.duration - 0.3)); $('sOut').onclick = () => edge('to', Math.max(state.shown, 0.3));
+$('sAll').onclick = () => { state.from = 0; state.to = v.duration; range(); };
+
+// ---- Tracking
+let kit = null, vision = null;
+async function bytes(url, onPart) {
+  const r = await fetch(url); if (!r.ok) throw new Error('download');
+  const size = { full: 9398198, heavy: 30664242 }[set.model], rd = r.body.getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onPart(n, size); }
+  const all = new Uint8Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; } return all;
+}
+async function getKit(model, delegate) {
+  if (kit && kit.model === model && kit.delegate === delegate) return kit;
+  vision ||= await FilesetResolver.forVisionTasks(new URL('./lib', import.meta.url).href.replace(/\/$/, ''));
+  const data = kit?.model === model ? kit.data : await bytes(`./lib/pose_${model}.bin`, (n, s) => busy(`Loading the tracker, ${(n / 1e6).toFixed(0)} of ${(s / 1e6).toFixed(0)} MB`, n / s));
+  kit?.pose?.close(); kit = null;
+  const pose = await PoseLandmarker.createFromOptions(vision, { baseOptions: { modelAssetBuffer: data.slice(), delegate }, runningMode: 'VIDEO', numPoses: 1 });
+  return kit = { model, delegate, data, pose, clock: 0 };
+}
+const busy = (m, x) => { $('bmsg').textContent = m; $('bar').value = x; };
+function setBusy(b) {
+  state.busy = b; $('busy').hidden = !b; for (const el of document.querySelectorAll('main button:not(#stop),main input')) el.disabled = b;
+  $('fl').style.opacity = b ? 0.45 : '';
+}
+$('stop').onclick = () => state.stop = true;
+
+async function scan(k) {
+  const step = Math.max(1 / state.fps, (state.to - state.from) / MAX_FRAMES), n = Math.max(2, Math.floor((state.to - state.from) / step));
+  const s = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight)), pic = document.createElement('canvas');
+  pic.width = Math.round(v.videoWidth * s); pic.height = Math.round(v.videoHeight * s);
+  const x = pic.getContext('2d', { willReadFrequently: k.delegate === 'CPU' }), frames = []; state.frames = frames; state.sampled = 1 / step;
+  k.clock += 1000; const base = k.clock; let last = -1, missed = 0, spent = 0;
+  for (let i = 0; i < n && !state.stop; i++) {
+    let t; try { t = await seek(state.from + (i + 0.5) * step); missed = 0; } catch { if (++missed > 3) throw new Error('seek'); continue; }
+    if (t <= last) continue; last = t;
+    x.drawImage(v, 0, 0, pic.width, pic.height);
+    k.clock = Math.max(k.clock + 1, base + Math.round((t - state.from) * 1000));
+    const t0 = performance.now(), lm = k.pose.detectForVideo(pic, k.clock).landmarks[0];
+    if (frames.length >= 3) spent += performance.now() - t0; // the first few include warm-up
+    frames.push({ t, p: lm ? lm.map(q => [q.x, q.y, q.visibility ?? 0]) : null });
+    if (k.delegate === 'GPU' && frames.length === 12 && (!frames.some(f => f.p) || spent / 9 > 250)) return false; // graphics chip returns nothing, or is slower than the processor
+    show(t); busy(`Tracking frame ${i + 1} of ${n}`, (i + 1) / n);
+  }
+  return true;
+}
+$('go').onclick = async () => {
+  if (state.busy) return;
+  fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = true; $('marks').textContent = ''; setBusy(true); busy('Loading the tracker', 0);
+  let part = 'load';
+  try {
+    let k; try { k = await getKit(set.model, 'GPU'); } catch (e) { if (e.message === 'download') throw e; k = await getKit(set.model, 'CPU'); }
+    part = 'scan'; let ok = false; try { ok = await scan(k); } catch (e) { if (k.delegate === 'CPU' || e.message === 'seek') throw e; }
+    if (!ok && !state.stop) await scan(await getKit(set.model, 'CPU'));
+  } catch (e) {
+    console.error(e); state.frames = [];
+    fail(part === 'load' ? 'The tracker did not load. Check your connection and try again.' : 'Tracking stopped partway. Keep this page open while it works, and try a shorter section.');
+  }
+  setBusy(false);
+  if (state.stop) state.frames = [];
+  v.currentTime = state.from; draw();
+  if (state.frames.length) { showReport(); locate(); $('go').textContent = 'Track again'; $('box').scrollIntoView({ block: 'nearest' }); }
+};
+function showReport() {
+  const r = T.report(state.frames), q = T.verdict(r);
+  $('rh').textContent = r.found === 0 ? 'No golfer found in this section' : { good: 'Body tracking looks solid', fair: 'Tracking is usable, with gaps', poor: 'Tracking is not reliable here' }[q];
+  $('bars').innerHTML = [['Golfer found', r.found], ['Whole body in picture', r.inFrame], ['Shoulders and hips clear', r.body], ['A leg clear', r.legs], ['At least one hand clear', r.oneHand]]
+    .map(([n, x]) => `<span>${n}</span><b><i style="width:${x}%"></i></b><span>${x}%</span>`).join('');
+  $('tips').innerHTML = [...T.advice(r, set.view, state.fps, state.sampled), 'Watch it in slow motion and check that the lines stay on you. Clear does not always mean exact.'].map(s => `<li>${s}</li>`).join('');
+  $('rep').hidden = false;
+}
+
+// ---- Swing positions and measurements
+const LABEL = { setup: 'Setup', top: 'Top', impact: 'Impact', finish: 'Finish' };
+$('height').innerHTML = Array.from({ length: 37 }, (_, i) => i + 48).map(h => `<option value="${h}">${Math.floor(h / 12)}\u2032${h % 12}\u2033 (${Math.round(h * 2.54)} cm)</option>`).join('');
+$('height').value = set.height;
+$('height').onchange = e => { set.height = +e.target.value; save(); showNumbers(); };
+$('slow').onchange = e => { state.slow = +e.target.value; state.slowSet = true; showNumbers(); };
+const aspect = () => v.videoWidth / v.videoHeight;
+function locate() {
+  const m = S.find(state.frames, aspect()), span = state.to - state.from;
+  state.marks = m || Object.fromEntries(S.NAMES.map((n, i) => [n, state.from + span * (i + 0.5) / 4]));
+  state.found = !!m; state.unsure = m?.unsure || []; state.pick = 'setup'; state.slow = m ? S.slowBy(m) : 1; state.slowSet = false; state.touched = new Set();
+  $('meas').hidden = false; showNumbers(); goTo('setup');
+}
+function goTo(n) { state.pick = n; v.pause(); v.currentTime = Math.min(v.duration, state.marks[n] + 0.4 / state.fps); showMarks(); }
+const at = n => Math.abs(state.shown - state.marks[n]) < 0.6 / state.fps;
+function showPick() {
+  if (!state.marks || $('meas').hidden) return;
+  $('move').textContent = `Move ${LABEL[state.pick].toLowerCase()} to this frame`; $('move').disabled = state.busy || at(state.pick);
+}
+function showMarks() {
+  const m = state.marks;
+  $('pos').innerHTML = S.NAMES.map(n => `<button data-n="${n}" id="pos-${n}" aria-pressed="${n === state.pick}">${LABEL[n]}<small>${secs(m[n])}</small></button>`).join('');
+  $('marks').innerHTML = S.NAMES.map(n => `<i style="left:${Math.min(100, Math.max(0, 100 * m[n] / v.duration))}%"></i>`).join('');
+  $('mhelp').textContent = !state.found ? 'I could not find a full swing here, so these are placeholders. Choose each position, move the video to it, then set it.'
+    : 'Tap each one to check it. If it is off, step to the right frame and move it. Impact is the hardest to find, so check that the club is at the ball.' + (state.unsure.length ? ` Check ${state.unsure.join(' and ')} closely: the clip may start or end too near the swing.` : '');
+  showPick();
+}
+$('pos').onclick = e => { const b = e.target.closest('button'); if (b && !state.busy) { goTo(b.dataset.n); $('pos-' + state.pick).focus({ preventScroll: true }); } };
+$('move').onclick = () => { state.marks[state.pick] = state.shown; state.touched.add(state.pick); showNumbers(); };
+$('auto').onclick = () => locate();
+const inches = x => `${Math.abs(x).toFixed(1)} in`, cm = x => `${Math.abs(x * 2.54).toFixed(0)} cm`;
+const shift = (x, plus, minus) => Math.abs(x) < 0.5 ? 'almost none' : `${inches(x)} (${cm(x)}) ${x > 0 ? plus : minus}`;
+const five = x => Math.round(x / 5) * 5;
+function rows(r) {
+  const d = x => Math.round(x) + '\u00b0', out = [['Tempo', `${r.ratio.toFixed(1)} to 1`, `Backswing ${r.back.toFixed(2)} s, downswing ${r.down.toFixed(2)} s`, true]];
+  if (set.view === 'face') {
+    const tgt = ['toward the target', 'away from the target'];
+    const arm = x => x < 8 ? 'close to straight' : `bent about ${five(x)}\u00b0`;
+    out.push(['Head movement', inches(r.head.top), `At the top: ${shift(r.head.top, ...tgt)}. At impact: ${shift(r.head.impact, ...tgt)}.`, true],
+      ['Hip sway', inches(r.hips.top), `At the top: ${shift(r.hips.top, ...tgt)}. At impact: ${shift(r.hips.impact, ...tgt)}.`, r.hips.sure],
+      ['Lead arm bend', `${five(r.arm.top)}\u00b0`, `At the top: ${arm(r.arm.top)}. At impact: ${arm(r.arm.impact)}.`, r.arm.sure],
+      ['Shoulder turn', `about ${five(r.shoulderTurn)}\u00b0`, 'At the top. A rough estimate from one camera.', true],
+      ['Hip turn', `about ${five(r.hipTurn)}\u00b0`, 'At the top. A rough estimate from one camera.', true]);
+  } else {
+    const c = r.spine.impact - r.spine.setup;
+    out.push(['Spine angle at setup', d(r.spine.setup), 'Forward tilt from upright', r.spine.sure],
+      ['Posture change', d(Math.abs(c)), `From setup to impact: ${Math.abs(c) < 2 ? 'almost none' : c < 0 ? 'you stood up' : 'you bent over more'}. Tilt was ${d(r.spine.top)} at the top and ${d(r.spine.impact)} at impact.`, r.spine.sure],
+      ['Hips toward the ball', inches(r.toBall.impact), `At the top: ${shift(r.toBall.top, 'toward the ball', 'away from it')}. At impact: ${shift(r.toBall.impact, 'toward the ball', 'away from it')}.`, r.toBall.sure]);
+  }
+  return out;
+}
+function showNumbers() {
+  if (!state.marks || $('meas').hidden) return;
+  showMarks();
+  const ready = state.found || S.NAMES.slice(0, 3).every(n => state.touched?.has(n));
+  if (ready && !state.found && !state.slowSet) state.slow = S.slowBy(state.marks);
+  $('slow').value = state.slow;
+  const r = ready ? S.measure(state.frames, state.marks, { view: set.view, hand: set.hand, aspect: aspect(), height: set.height, slow: state.slow }) : null;
+  state.result = r;
+  $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure]) => `<div><dt>${n}</dt><dd class="big">${big}</dd><dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd></div>`).join('') : '';
+  const w = !ready ? 'Set setup, top and impact to see your numbers.' : !r ? 'These positions need to run in order, setup, then top, then impact, on frames with a skeleton.'
+    : r.wrongView ? `This looks like a ${set.view === 'face' ? 'down-the-line' : 'face-on'} video. Change the camera angle below, or these numbers will be wrong.`
+    : r.flipped ? 'This does not match your settings. Check right- or left-handed, or whether the video is mirrored.' : '';
+  $('warn').textContent = w; $('warn').hidden = !w;
+  $('snote').textContent = 'Distances are estimates scaled from your height. ' + (state.slowSet ? '' : state.slow > 1 ? `The downswing looks slowed, so I guessed ${state.slow} times. Change it if that is wrong. It affects the seconds, not the tempo ratio.` : 'I guessed that this video plays in real time. Change it if it was slowed down.');
+}
+guide();
+globalThis.swing = state;

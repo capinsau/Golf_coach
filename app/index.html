@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Golf swing coach</title>
+<meta name="claude:search" content="A golf swing video analyzer. You choose a swing video, it draws a skeleton over the golfer's body, finds setup, top, impact and finish, and measures tempo, posture and sway. You can step through frame by frame. A deep green video stage sits over white controls. Also called a swing tracker or golf pose tracker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1a11);--ink:light-dark(#122117,#eef5ef);--soft:light-dark(#4b5c50,#a9bbad);--line:light-dark(#c9d5cb,#35503d);--field:#14502d;--key:light-dark(#14502d,#d9f25c);--onkey:light-dark(#fff,#122117);--flag:light-dark(#c8201c,#ff8078)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:34px}h2{font-size:24px}p{margin:0;max-width:66ch}
+header,main{max-width:1000px;margin:auto;padding:20px max(16px,4vw)}
+header p{color:var(--soft);margin-top:6px}
+main{display:grid;gap:24px;padding-bottom:56px}
+.stage{background:var(--field);color:#fff;display:grid;place-items:center;padding:16px 0}
+.box{position:relative;line-height:0;touch-action:manipulation}
+.box video,.box canvas{position:absolute;inset:0;width:100%;height:100%}
+.box canvas{pointer-events:none}
+.guide{display:flex;flex-wrap:wrap;gap:8px 32px;align-items:center;justify-content:center;padding:8px 16px;max-width:900px}
+.guide svg{width:300px;max-width:100%;height:auto}.guide div{flex:1 1 280px;max-width:420px}
+.guide ul{margin:10px 0 0;padding-left:20px}
+.sets{display:flex;flex-wrap:wrap;gap:16px 28px}
+fieldset{border:0;margin:0;padding:0}legend{padding:0 0 6px;font-weight:600}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{position:relative;cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.seg span,button,.file{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1.5px solid var(--line);border-radius:6px;background:transparent;color:var(--ink);font:500 16px/1.2 Barlow,system-ui,sans-serif;cursor:pointer}
+.seg input:checked+span,button[aria-pressed=true]{border-color:var(--key);background:var(--key);color:var(--onkey)}
+.main,.file{background:var(--key);border-color:var(--key);color:var(--onkey);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible,.seg input:focus-visible+span,input:focus-visible+.file{outline:3px solid var(--flag);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;opacity:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--key)}
+.time{display:flex;justify-content:space-between;color:var(--soft);font-variant-numeric:tabular-nums}
+progress{width:100%;height:12px;accent-color:var(--key)}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;color:var(--soft)}
+.key i{display:inline-block;width:24px;height:5px;border-radius:3px;margin-right:7px;vertical-align:middle;background:var(--c)}
+.key i.g{background:repeating-linear-gradient(90deg,var(--soft) 0 5px,transparent 5px 9px)}
+.bars{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 3.2em;gap:8px 12px;align-items:center;margin:14px 0}
+.bars b{height:12px;border-radius:3px;background:var(--line);overflow:hidden}.bars b i{display:block;height:100%;background:var(--key)}
+.bars span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}
+#tips{padding-left:20px;margin:12px 0 0;max-width:66ch}#tips li{margin:4px 0}
+#err{color:var(--flag);font-weight:600}
+.stack{display:grid;gap:12px}
+#marks{position:relative;height:16px;margin:-12px 8px 4px}#marks:empty{display:none}#marks i{position:absolute;top:0;width:3px;height:16px;margin-left:-1px;border-radius:2px;background:var(--flag)}
+#pos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#pos button{flex-direction:column;padding:8px 4px;gap:3px}#pos small{font-size:14px;font-variant-numeric:tabular-nums}
+select{min-height:44px;font:500 16px Barlow,system-ui,sans-serif;padding:8px 12px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.nums{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:4px 32px}
+.nums div{border-top:1.5px solid var(--line);padding:12px 0}.nums dt{font-weight:600}.nums dd{margin:0}
+.nums .big{font:700 30px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif}.nums .sub{color:var(--soft)}
+.note{color:var(--soft)}#warn{color:var(--flag);font-weight:600}
+</style></head><body>
+<header><h1>Golf swing coach</h1><p>See how your body moves through the swing. Your video stays on this device.</p></header>
+<section class="stage" aria-label="Swing video">
+  <div class="guide" id="guide">
+    <svg viewBox="0 0 300 260" role="img" aria-labelledby="gt"><title id="gt">Where to put the phone, seen from above</title><g id="plan"></g></svg>
+    <div><h2 id="gh"></h2><ul id="gl"></ul></div>
+  </div>
+  <div class="box" id="box" hidden><video id="v" muted playsinline preload="auto"></video><canvas id="c"></canvas></div>
+</section>
+<main>
+  <section class="stack" id="play" hidden aria-label="Playback">
+    <div><input type="range" id="scrub" min="0" max="1000" value="0" step="1" aria-label="Position in video"><div id="marks" aria-hidden="true"></div><div class="time"><span id="now">0.00 s</span><span id="range"></span></div></div>
+    <div class="row"><button id="back" aria-label="Back one frame">&minus;1 frame</button><button id="pp" class="main" style="min-width:92px">Play</button><button id="fwd" aria-label="Forward one frame">+1 frame</button></div>
+    <div class="row"><div class="seg" role="radiogroup" aria-label="Speed" id="speeds"></div></div>
+    <div class="row"><button id="tBody" aria-pressed="true">Skeleton</button><button id="tPath" aria-pressed="true">Hand path</button></div>
+    <div class="key" id="key"><span><i style="--c:#ff5a4f"></i>Lead arm</span><span><i style="--c:#3fc6ff"></i>Trail arm</span><span><i style="--c:#d9f25c"></i>Hand path</span><span><i class="g"></i>Hidden, so a guess</span></div>
+  </section>
+  <p id="err" role="alert" hidden></p>
+  <section class="stack" id="busy" hidden aria-live="polite"><p id="bmsg"></p><progress id="bar" max="1" value="0"></progress><div><button id="stop">Stop</button></div></section>
+  <section class="stack" id="meas" hidden>
+    <h2>Swing positions</h2>
+    <p id="mhelp"></p>
+    <div id="pos"></div>
+    <div class="row"><button id="move"></button><button id="auto">Reset positions</button></div>
+    <h2 style="margin-top:14px">Your numbers</h2>
+    <p id="warn" hidden></p>
+    <dl class="nums" id="nums"></dl>
+    <div class="sets"><div class="stack" style="gap:6px"><label for="height" style="font-weight:600">Your height</label><select id="height"></select></div>
+    <div class="stack" style="gap:6px"><label for="slow" style="font-weight:600">Video speed</label><select id="slow"><option value="1">Real time</option><option value="2">Slowed 2 times</option><option value="4">Slowed 4 times</option><option value="8">Slowed 8 times</option></select></div></div>
+    <p class="note" id="snote"></p>
+  </section>
+  <section id="rep" hidden><h2 id="rh"></h2><div class="bars" id="bars"></div><ul id="tips"></ul></section>
+  <section class="stack" id="trim" hidden>
+    <h2>Track the swing</h2><p>Move to just before the swing and set the start, then just after it and set the end.</p>
+    <div class="row"><button id="sIn">Set start here</button><button id="sOut">Set end here</button><button id="sAll">Whole video</button></div>
+    <div class="row"><button id="go" class="main">Track my swing</button></div>
+  </section>
+  <section class="stack">
+    <div class="sets" id="sets"></div>
+    <div><input class="vh" type="file" id="file" accept="video/*"><label class="file" for="file" id="fl">Choose a swing video</label></div>
+  </section>
+</main>
+<script src="tracking.js"></script><script src="swing.js"></script><script type="module" src="app.js"></script>
+</body></html>

@@ -1,0 +1,94 @@
+// Finds the key positions in a tracked swing and measures them. Pure functions; frames are {t, p} as in tracking.js.
+(function (root) {
+  const T = typeof module !== 'undefined' ? require('./tracking.js') : root.Tracking;
+  const NAMES = ['setup', 'top', 'impact', 'finish'];
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.min(a[2], b[2])];
+  const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+  // Positions come from the hands: up to the top, down to the ball, up to the finish.
+  function find(frames, aspect, late = 0.04, rest = 0.02) {
+    const f = frames.filter(q => q.p && T.hands(q.p)), n = f.length;
+    if (n < 12) return null;
+    const w = Math.max(1, Math.round(n / 300));
+    const smooth = a => a.map((_, i) => { let s = 0, k = 0; for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { s += a[j]; k++; } return s / k; });
+    const h = f.map(q => T.hands(q.p)), x = smooth(h.map(q => q[0] * aspect)), y = smooth(h.map(q => -q[1]));
+    const v = smooth(x.map((_, i) => { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1); return Math.hypot(x[b] - x[a], y[b] - y[a]) / (f[b].t - f[a].t || 1); }));
+    // Impact: a deep dip with a high on both sides, passed at speed (a pause between two swings is deep but still).
+    const pre = [], post = []; for (let i = 0; i < n; i++) pre[i] = Math.max(y[i], pre[i - 1] ?? -9); for (let i = n - 1; i >= 0; i--) post[i] = Math.max(y[i], post[i + 1] ?? -9);
+    let imp = 0, best = 0; for (let i = 0; i < n; i++) { const s = Math.max(0, Math.min(pre[i], post[i]) - y[i]) * v[i]; if (s > best) { best = s; imp = i; } }
+    for (let dir = -1, at = imp; dir < 2; dir += 2) for (let i = at; i >= 0 && i < n && y[i] <= y[at]; i += dir) if (y[i] < y[imp]) imp = i;
+    const depth = Math.min(pre[imp], post[imp]) - y[imp];
+    const torso = median(f.map(q => { const a = mid(q.p[11], q.p[12]), b = mid(q.p[23], q.p[24]); return Math.hypot((a[0] - b[0]) * aspect, a[1] - b[1]); }));
+    if (depth < torso * 0.5) return null; // hands never went up, down and up again
+    const climb = dir => { let best = imp; for (let i = imp; i >= 0 && i < n; i += dir) { if (y[i] > y[best]) best = i; else if (y[best] - y[imp] > depth * 0.6 && y[best] - y[i] > depth * 0.3) break; } return best; };
+    // Hands bottom out just before the club meets the ball, so take the end of that low stretch.
+    const low = imp; while (imp + 1 < n && y[imp + 1] - y[low] < depth * late) imp++;
+    // Top: the slowest moment while the hands are near their highest.
+    const hi = climb(-1); let top = hi;
+    for (const d of [-1, 1]) for (let i = hi; i > 0 && i < imp && y[hi] - y[i] < depth * rest; i += d) if (v[i] < v[top]) top = i;
+    // Setup: the last still moment with the hands low, before the takeaway.
+    let fast = 0; for (let i = top; i >= 0 && y[i] > y[imp] - depth; i--) fast = Math.max(fast, v[i]);
+    let setup = top, still = false;
+    for (let i = top; i >= 0; i--) { if (y[top] - y[i] > depth * 0.6 && v[i] < fast * 0.07) { setup = i; still = true; break; } }
+    if (!still) { setup = 0; for (let i = 0; i < top; i++) if (y[top] - y[i] > depth * 0.6 && v[i] <= v[setup]) setup = i; }
+    // Finish: the first settled moment once the hands are up again.
+    const peak = Math.max(...v.slice(top, Math.min(n, imp + (imp - top) + 1))), end = climb(1); let fin = end, calm = false;
+    for (let i = imp; i < n; i++) if (y[i] - y[imp] > depth * 0.6 && v[i] < peak * 0.12) { fin = i; calm = true; break; }
+    return { setup: f[setup].t, top: f[top].t, impact: f[imp].t, finish: f[fin].t, unsure: [!still && 'setup', !calm && 'finish'].filter(Boolean) };
+  }
+
+  // Middle value of the frames around t, to calm single-frame jitter.
+  function around(frames, t) {
+    const i = frames.reduce((b, q, k) => Math.abs(q.t - t) < Math.abs(frames[b].t - t) ? k : b, 0);
+    const s = [i - 1, i, i + 1].map(k => frames[k]).filter(q => q && q.p && Math.abs(q.t - t) < 0.15).map(q => q.p);
+    return s.length ? s[0].map((_, j) => [0, 1, 2].map(k => median(s.map(p => p[j][k])))) : null;
+  }
+  const deg = r => r * 180 / Math.PI;
+  function bend(a, b, c, k) { // 0 = straight
+    const u = [(a[0] - b[0]) * k, a[1] - b[1]], w = [(c[0] - b[0]) * k, c[1] - b[1]];
+    return 180 - deg(Math.acos(Math.max(-1, Math.min(1, (u[0] * w[0] + u[1] * w[1]) / (Math.hypot(...u) * Math.hypot(...w) || 1)))));
+  }
+  // Standing height in picture units, from the longest clear view of shin, thigh and trunk (77.9% of height, ankle to shoulder).
+  function stature(frames, k) {
+    const len = (a, b) => { const s = frames.filter(q => q.p).map(q => { const m = i => Array.isArray(i) ? mid(q.p[i[0]], q.p[i[1]]) : q.p[i], A = m(a), B = m(b); return Math.hypot((A[0] - B[0]) * k, A[1] - B[1]); }).sort((x, y) => x - y); return s[Math.floor(s.length * 0.9)] || 0; };
+    return (Math.max(len(27, 25), len(28, 26)) + Math.max(len(25, 23), len(26, 24)) + len([23, 24], [11, 12])) / 0.779;
+  }
+  // Playback slower than life: compare the downswing with a usual one of about 0.27 s.
+  const slowBy = m => [1, 2, 4, 8].reduce((a, b) => { const e = f => Math.abs(Math.log((m.impact - m.top) / f / 0.27)); return e(b) < e(a) ? b : a; });
+
+  // o: {view, hand, aspect, height (inches), slow}. Distances in inches, angles in degrees.
+  function measure(frames, m, o) {
+    if (!(m.setup < m.top && m.top < m.impact)) return null;
+    const k = o.aspect, S = around(frames, m.setup), U = around(frames, m.top), I = around(frames, m.impact);
+    if (!S || !U || !I) return null;
+    const inch = o.height / stature(frames, k), right = o.hand === 'right', way = right ? 1 : -1; // target (face-on) or ball (down the line) is to the right of the picture for right-handers
+    const seen = (ps, ids) => ps.every(p => ids.every(i => p[i][2] >= T.SEEN));
+    const dx = (p, a, b) => (mid(p[a], p[b])[0] - mid(S[a], S[b])[0]) * k * inch * way;
+    const out = { back: (m.top - m.setup) / o.slow, down: (m.impact - m.top) / o.slow, ratio: (m.top - m.setup) / (m.impact - m.top) };
+    if (o.view === 'face') {
+      const [a, b, c] = right ? [11, 13, 15] : [12, 14, 16];
+      const turn = (l, r) => { const g = p => (p[l][0] - p[r][0]); return deg(Math.acos(Math.max(-1, Math.min(1, g(U) / g(S))))); };
+      Object.assign(out, {
+        head: { top: dx(U, 7, 8), impact: dx(I, 7, 8), sure: true },
+        hips: { top: dx(U, 23, 24), impact: dx(I, 23, 24), sure: seen([S, U, I], [23, 24]) },
+        arm: { top: bend(U[a], U[b], U[c], k), impact: bend(I[a], I[b], I[c], k), sure: seen([U, I], [a, b, c]) },
+        shoulderTurn: turn(11, 12), hipTurn: turn(23, 24)
+      });
+      const hs = T.hands(S), mt = T.hands(around(frames, m.setup + (m.top - m.setup) * 0.5) || U);
+      out.flipped = hs && mt ? (mt[0] - hs[0]) * way > 0.02 : false;
+    } else {
+      const spine = p => { const s = mid(p[11], p[12]), h = mid(p[23], p[24]); return deg(Math.atan2((s[0] - h[0]) * k * way, h[1] - s[1])); };
+      Object.assign(out, {
+        spine: { setup: spine(S), top: spine(U), impact: spine(I), sure: seen([S, U, I], [11, 12, 23, 24]) },
+        toBall: { top: dx(U, 23, 24), impact: dx(I, 23, 24), sure: seen([S, U, I], [23, 24]) }
+      });
+      out.flipped = out.spine.setup < -5;
+    }
+    // Shoulders and hips look wide from the front and narrow from behind the hands.
+    const d = (a, b) => Math.hypot((a[0] - b[0]) * k, a[1] - b[1]), wide = (d(S[11], S[12]) + d(S[23], S[24])) / 2 / (d(mid(S[11], S[12]), mid(S[23], S[24])) || 1);
+    out.wrongView = o.view === 'face' ? wide < 0.3 : wide > 0.5;
+    return out;
+  }
+  const api = { NAMES, find, measure, slowBy };
+  if (typeof module !== 'undefined') module.exports = api; else root.Swing = api;
+})(globalThis);

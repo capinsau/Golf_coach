@@ -1,0 +1,41 @@
+const test = require('node:test'), assert = require('node:assert'), W = require('../app/swing.js');
+const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} should be ${b}`);
+// A simulated face-on golfer, 70 in tall and 0.7 of the picture high, still for 1 s, then 0.9 s back, 0.3 s down, 0.6 s through.
+const IN = 0.7 / 70, A = 0.75, ease = u => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, u)))) / 2;
+function golfer({ fps = 120, lefty = false, slow = 1, practice = false } = {}) {
+  const out = [], one = 4, len = practice ? 8 : 4;
+  for (let i = 0; i < len * fps; i++) {
+    const t = (i / fps) % one, b = ease((t - 1) / .9), d = ease((t - 1.9) / .3);
+    const top = b - d, P = Array.from({ length: 33 }, () => [.5, .5, 1]), dir = lefty ? -1 : 1;
+    const set = (n, x, y) => P[n] = [.5 + dir * x * IN / A, y, 1];
+    const [L, R] = lefty ? [[12, 14, 16, 24, 26, 28, 8], [11, 13, 15, 23, 25, 27, 7]] : [[11, 13, 15, 23, 25, 27, 7], [12, 14, 16, 24, 26, 28, 8]];
+    const hip = -1 * top + 3 * d, head = -2 * top + 0.5 * d, sh = 8 * Math.cos(top * Math.PI / 2), hw = 4 * Math.cos(top * Math.PI / 4);
+    const Y = h => .9 - h * IN;                                   // h inches above the ground
+    // Hands swing on an arc: speeding up to the bottom (0.03 s before impact, as in the real sample clip), then slowing to the finish.
+    const at = 2.17, q = Math.PI / 2, u = Math.min(1, (t - 1.9) / (at - 1.9)), w = Math.min(1, (t - at) / (2.8 - at));
+    const th = t < 1.9 ? -q * b : t < at ? -q * (1 - u * u) : q * 1.15 * (1 - (1 - w) ** 2) * (1 - ease((t - 3) / .9)); // then lowers the club
+    const hx = 14 * Math.sin(th), hy = 30 + 30 * (1 - Math.cos(th));
+    set(L[5], 6, Y(2.73)); set(R[5], -6, Y(2.73)); set(L[4], 5, Y(19.95)); set(R[4], -5, Y(19.95));
+    set(L[3], hip + hw, Y(37.1)); set(R[3], hip - hw, Y(37.1)); set(L[0], sh, Y(57.26)); set(R[0], -sh, Y(57.26));
+    set(L[2], hx, Y(hy)); set(R[2], hx, Y(hy)); set(L[1], (sh + hx) / 2, (Y(57.26) + Y(hy)) / 2); set(R[1], (-sh + hx) / 2, (Y(57.26) + Y(hy)) / 2);
+    set(L[6], head + 1, Y(66)); set(R[6], head - 1, Y(66));
+    out.push({ t: i / fps * slow, p: P });
+  }
+  return out;
+}
+const o = (x = {}) => ({ view: 'face', hand: 'right', aspect: A, height: 70, slow: 1, ...x });
+for (const lefty of [false, true]) test(`face-on, ${lefty ? 'left' : 'right'}-handed`, () => {
+  const f = golfer({ lefty }), m = W.find(f, A), r = W.measure(f, m, o({ hand: lefty ? 'left' : 'right' }));
+  near(m.setup, 1, .12, 'setup'); near(m.top, 1.9, .05, 'top'); near(m.impact, 2.2, .03, 'impact'); near(m.finish, 2.8, .15, 'finish');
+  near(r.ratio, 3, .5, 'tempo'); near(r.head.top, -2, .3, 'head'); near(r.hips.top, -1, .2, 'hips top'); near(r.hips.impact, 3, .3, 'hips impact');
+  near(r.arm.top, 0, 2, 'arm'); near(r.shoulderTurn, 90, 8, 'shoulders'); near(r.hipTurn, 45, 5, 'hips turn'); assert.equal(r.flipped, false);
+});
+test('wrong camera angle is noticed', () => { const f = golfer(), m = W.find(f, A); assert.equal(W.measure(f, m, o()).wrongView, false); assert.equal(W.measure(f, m, o({ view: 'dtl' })).wrongView, true); });
+test('wrong hand is noticed', () => { const f = golfer({ lefty: true }); assert.equal(W.measure(f, W.find(f, A), o()).flipped, true); });
+test('slowed playback keeps the ratio and corrects seconds', () => {
+  const f = golfer({ fps: 240, slow: 8 }), m = W.find(f, A), s = W.slowBy(m), r = W.measure(f, m, o({ slow: s }));
+  assert.equal(s, 8); near(r.down, .3, .04, 'down'); near(r.ratio, 3, .5, 'ratio');
+});
+test('two swings in one clip still give one swing in order', () => { const m = W.find(golfer({ practice: true }), A); assert.ok(m.setup < m.top && m.top < m.impact && m.impact < m.finish && m.impact - m.top < .4); near(m.impact % 4, 2.2, .04, 'impact'); });
+test('no swing gives nothing', () => assert.equal(W.find(golfer().slice(0, 100), A), null));
+test('positions out of order are refused', () => assert.equal(W.measure(golfer(), { setup: 2, top: 1, impact: 3 }, o()), null));
