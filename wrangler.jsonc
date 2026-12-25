@@ -1,0 +1,6 @@
+{
+  // Static site only: Cloudflare serves the app folder as it is.
+  "name": "golf-swing-coach",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "./app" }
+}

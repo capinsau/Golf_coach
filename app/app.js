@@ -174,16 +174,21 @@ $('sAll').onclick = () => { state.from = 0; state.to = v.duration; range(); };
 
 // ---- Tracking
 let kit = null, vision = null;
-async function bytes(url, onPart) {
-  const r = await fetch(url); if (!r.ok) throw new Error('download');
-  const size = { full: 9398198, heavy: 30664242 }[set.model], rd = r.body.getReader(), parts = []; let n = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onPart(n, size); }
+// The larger model is stored in two parts because Cloudflare refuses any file over 25 MiB.
+const MODEL = { full: { size: 9398198, files: ['pose_full.bin'] }, heavy: { size: 30664242, files: ['pose_heavy_0.bin', 'pose_heavy_1.bin'] } };
+async function bytes(model, onPart) {
+  const { size, files } = MODEL[model], parts = []; let n = 0;
+  for (const f of files) {
+    const r = await fetch(`./lib/${f}`).catch(() => null); if (!r?.ok) throw new Error('download');
+    const rd = r.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onPart(n, size); }
+  }
+  if (n !== size) throw new Error('download');
   const all = new Uint8Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; } return all;
 }
 async function getKit(model, delegate) {
   if (kit && kit.model === model && kit.delegate === delegate) return kit;
   vision ||= await FilesetResolver.forVisionTasks(new URL('./lib', import.meta.url).href.replace(/\/$/, ''));
-  const data = kit?.model === model ? kit.data : await bytes(`./lib/pose_${model}.bin`, (n, s) => busy(`Loading the tracker, ${(n / 1e6).toFixed(0)} of ${(s / 1e6).toFixed(0)} MB`, n / s));
+  const data = kit?.model === model ? kit.data : await bytes(model, (n, s) => busy(`Loading the tracker, ${(n / 1e6).toFixed(0)} of ${(s / 1e6).toFixed(0)} MB`, n / s));
   kit?.pose?.close(); kit = null;
   const pose = await PoseLandmarker.createFromOptions(vision, { baseOptions: { modelAssetBuffer: data.slice(), delegate }, runningMode: 'VIDEO', numPoses: 1 });
   return kit = { model, delegate, data, pose, clock: 0 };
@@ -562,5 +567,7 @@ $('bin').onchange = async e => {
   } catch { say('That backup could not be restored.'); }
 };
 loadSwings();
+// On its own site the app can be installed and opened offline. Inside claude.ai it cannot.
+if ('serviceWorker' in navigator && !inFrame() && !globalThis.claude) navigator.serviceWorker.register('./sw.js').catch(e => console.warn(e));
 guide();
 globalThis.swing = state;

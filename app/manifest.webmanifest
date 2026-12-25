@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Golf swing coach",
+  "short_name": "Swing coach",
+  "description": "See how your body moves through the golf swing. Videos stay on your device.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14502d",
+  "theme_color": "#14502d",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

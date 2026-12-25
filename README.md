@@ -8,6 +8,8 @@ Swing tracker, positions and measurements, coaching, and saved swings. Runs enti
 - `app/coach.js`: coaching rules, limits and drills (general guides, not reviewed by an instructor)
 - `app/history.js`: what a saved swing holds, how two are compared, backup format
 - `app/lib/`: MediaPipe Tasks Vision (Apache 2.0) and its pose models (`full`, `heavy`)
+- `app/manifest.webmanifest`, `app/sw.js`, `app/icons/`: let phones install it and open it offline
+- `wrangler.jsonc`: Cloudflare settings; every push to `main` redeploys once the repository is connected there
 - `npm test`: unit tests
 
 The casting check (face-on only) asks the golfer to mark the club shaft on two or three frames.
