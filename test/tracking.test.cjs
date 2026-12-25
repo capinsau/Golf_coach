@@ -13,3 +13,7 @@ test('verdicts', () => {
   assert.equal(T.verdict(T.report(mk(30, i => i % 10 ? pose(.5) : null))), 'fair');
   assert.equal(T.verdict(T.report(mk(30, i => pose(i % 2 ? .2 : .8)))), 'poor');
 });
+test('slow motion is not told to use slow motion', () => {
+  const r = T.report([{ t: 0, p: pose(.5) }]);
+  assert.ok(!T.advice(r, 'face', 240, 140).length); assert.ok(T.advice(r, 'face', 30, 30).some(s => /Slow motion/.test(s)));
+});

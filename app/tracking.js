@@ -57,15 +57,16 @@
     };
   }
 
+  // fps and sampled are per second of real life, so slow motion counts in full.
   function advice(r, view, fps, sampled) {
     const out = [];
     if (r.found < 95) out.push('Some frames have no skeleton. Film in brighter light, with nobody else in the picture.');
     if (r.inFrame < 90) out.push('Your head or feet leave the picture. Move the phone back.');
     if (r.jumps > 2) out.push('The skeleton jumps between places. Check it stays on you and not on someone behind you.');
-    if (r.found >= 95 && r.oneHand < 80) out.push('Your hands are often hidden or blurred. Film in slow motion, with the phone at hand height.');
+    if (r.found >= 95 && r.oneHand < 80) out.push(`Your hands are often hidden or blurred. ${fps < 100 ? 'Film in slow motion, with' : 'Try brighter light, and keep'} the phone at hand height.`);
     if (view === 'dtl' && r.bothHands < 80) out.push('One arm is hidden behind the other for part of the swing. That is normal from this angle; film face-on to judge your arms.');
     if (fps < 100) out.push(`This video has about ${Math.round(fps)} frames a second, so the downswing covers only a few. Slow motion (120 or 240) shows far more.`);
-    if (sampled < fps * 0.9) out.push('This clip is long, so some frames were skipped. Trim it closer to the swing and track again.');
+    if (sampled < 100 && sampled < fps * 0.9) out.push('This clip is long, so some frames were skipped. Trim it closer to the swing and track again.');
     return out;
   }
   const verdict = r => r.found < 80 || r.inFrame < 60 || r.jumps > 8 ? 'poor'

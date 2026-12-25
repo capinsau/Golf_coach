@@ -5,6 +5,12 @@
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.min(a[2], b[2])];
   const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
+  // Playing time between two moments, not counting frozen pictures (phones often hold the first frame of a slow-motion clip).
+  function span(frames, a, b) {
+    const d = frames.slice(1).map((q, i) => q.t - frames[i].t), most = 3 * median(d);
+    return d.reduce((s, x, i) => s + (frames[i].t >= a - 1e-6 && frames[i + 1].t <= b + 1e-6 ? Math.min(x, most) : 0), 0);
+  }
+
   // Positions come from the hands: up to the top, down to the ball, up to the finish.
   function find(frames, aspect, late = 0.04, rest = 0.02) {
     const f = frames.filter(q => q.p && T.hands(q.p)), n = f.length;
@@ -34,7 +40,8 @@
     // Finish: the first settled moment once the hands are up again.
     const peak = Math.max(...v.slice(top, Math.min(n, imp + (imp - top) + 1))), end = climb(1); let fin = end, calm = false;
     for (let i = imp; i < n; i++) if (y[i] - y[imp] > depth * 0.6 && v[i] < peak * 0.12) { fin = i; calm = true; break; }
-    return { setup: f[setup].t, top: f[top].t, impact: f[imp].t, finish: f[fin].t, unsure: [!still && 'setup', !calm && 'finish'].filter(Boolean) };
+    const cut = setup < 4; // still moment is the very start of the clip, so the real setup was probably not filmed
+    return { cut, setup: f[setup].t, top: f[top].t, impact: f[imp].t, finish: f[fin].t, unsure: [(!still || cut) && 'setup', !calm && 'finish'].filter(Boolean) };
   }
 
   // Middle value of the frames around t, to calm single-frame jitter.
@@ -73,7 +80,8 @@
     const inch = o.height / stature(frames, k), right = o.hand === 'right', way = right ? 1 : -1; // target (face-on) or ball (down the line) is to the right of the picture for right-handers
     const seen = (ps, ids) => ps.every(p => ids.every(i => p[i][2] >= T.SEEN));
     const dx = (p, a, b) => (mid(p[a], p[b])[0] - mid(S[a], S[b])[0]) * k * inch * way;
-    const out = { back: (m.top - m.setup) / o.slow, down: (m.impact - m.top) / o.slow, ratio: (m.top - m.setup) / (m.impact - m.top) };
+    const back = span(frames, m.setup, m.top), down = span(frames, m.top, m.impact);
+    const out = { back: back / o.slow, down: down / o.slow, ratio: back / down };
     const [S3, U3, I3] = [m.setup, m.top, m.impact].map(t => around(frames, t, 'w')), deep = S3 && U3 && I3;
     if (deep) Object.assign(out, { shoulderTurn: turn3(S3, U3, 11, 12), hipTurn: turn3(S3, U3, 23, 24) });
     if (o.view === 'face') {
@@ -100,6 +108,6 @@
     out.wrongView = o.view === 'face' ? wide < 0.3 : wide > 0.5;
     return out;
   }
-  const api = { NAMES, find, measure, slowBy };
+  const api = { NAMES, span, find, measure, slowBy };
   if (typeof module !== 'undefined') module.exports = api; else root.Swing = api;
 })(globalThis);

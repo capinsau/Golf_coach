@@ -44,3 +44,8 @@ test('3D turn does not need a square setup', () => {
   const f = golfer().map(q => ({ ...q, w: spin(q.t < 1.5 ? 20 : -60) })), r = W.measure(f, W.find(f, A), o());
   near(r.shoulderTurn, 80, .01, 'shoulders'); near(r.hipTurn, 80, .01, 'hips'); near(r.arm.top, 0, .01, 'arm');
 });
+test('a frozen first frame is not counted, and a clip cut at the start says so', () => {
+  const f = golfer().map(q => q.t > 1.3 ? { ...q, t: q.t + 2 } : q).filter(q => q.t === 1.3 || q.t > 1.3 && q.t < 5.5 || Math.abs(q.t - 1.3) < .004), m = W.find(f, A);
+  assert.equal(m.cut, true); near(W.measure(f, m, o()).back, .6, .06, 'back');
+  assert.equal(W.find(golfer(), A).cut, false);
+});

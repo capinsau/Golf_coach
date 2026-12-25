@@ -225,14 +225,14 @@ $('go').onclick = async () => {
   setBusy(false);
   if (state.stop) state.frames = [];
   v.currentTime = state.from; draw();
-  if (state.frames.length) { showReport(); locate(); $('go').textContent = 'Track again'; $('box').scrollIntoView({ block: 'nearest' }); }
+  if (state.frames.length) { locate(); $('go').textContent = 'Track again'; $('box').scrollIntoView({ block: 'nearest' }); }
 };
 function showReport() {
   const r = T.report(state.frames), q = T.verdict(r);
   $('rh').textContent = r.found === 0 ? 'No golfer found in this section' : { good: 'Body tracking looks solid', fair: 'Tracking is usable, with gaps', poor: 'Tracking is not reliable here' }[q];
   $('bars').innerHTML = [['Golfer found', r.found], ['Whole body in picture', r.inFrame], ['Shoulders and hips clear', r.body], ['A leg clear', r.legs], ['At least one hand clear', r.oneHand]]
     .map(([n, x]) => `<span>${n}</span><b><i style="width:${x}%"></i></b><span>${x}%</span>`).join('');
-  $('tips').innerHTML = [...T.advice(r, set.view, state.fps, state.sampled), 'Watch it in slow motion and check that the lines stay on you. Clear does not always mean exact.'].map(s => `<li>${s}</li>`).join('');
+  $('tips').innerHTML = [...T.advice(r, set.view, state.fps * state.slow, state.sampled * state.slow), 'Watch it in slow motion and check that the lines stay on you. Clear does not always mean exact.'].map(s => `<li>${s}</li>`).join('');
   $('rep').hidden = false;
 }
 
@@ -241,13 +241,14 @@ const LABEL = { setup: 'Setup', top: 'Top', impact: 'Impact', finish: 'Finish' }
 $('height').innerHTML = Array.from({ length: 37 }, (_, i) => i + 48).map(h => `<option value="${h}">${Math.floor(h / 12)}\u2032${h % 12}\u2033 (${Math.round(h * 2.54)} cm)</option>`).join('');
 $('height').value = set.height;
 $('height').onchange = e => { set.height = +e.target.value; save(); showNumbers(); };
-$('slow').onchange = e => { state.slow = +e.target.value; state.slowSet = true; showNumbers(); };
+$('slow').onchange = e => { state.slow = +e.target.value; state.slowSet = true; showNumbers(); showReport(); };
 const aspect = () => v.videoWidth / v.videoHeight;
 function locate() {
   const m = S.find(state.frames, aspect()), span = state.to - state.from;
   state.marks = m || Object.fromEntries(S.NAMES.map((n, i) => [n, state.from + span * (i + 0.5) / 4]));
   state.found = !!m; state.unsure = m?.unsure || []; state.pick = 'setup'; state.slow = m ? S.slowBy(m) : 1; state.slowSet = false; state.touched = new Set();
-  $('meas').hidden = false; showNumbers(); goTo('setup');
+  state.cut = !!m?.cut;
+  $('meas').hidden = false; showNumbers(); showReport(); goTo('setup');
 }
 function goTo(n) { state.pick = n; v.pause(); v.currentTime = Math.min(v.duration, state.marks[n] + 0.4 / state.fps); showMarks(); }
 const at = n => Math.abs(state.shown - state.marks[n]) < 0.6 / state.fps;
@@ -281,7 +282,7 @@ function rows(r) {
     const c = r.spine.impact - r.spine.setup;
     out.push(['Spine angle at setup', d(r.spine.setup), 'Forward tilt from upright', r.spine.sure],
       ['Posture change', d(Math.abs(c)), `From setup to impact: ${Math.abs(c) < 2 ? 'almost none' : c < 0 ? 'you stood up' : 'you bent over more'}. Tilt was ${d(r.spine.top)} at the top and ${d(r.spine.impact)} at impact.`, r.spine.sure],
-      ['Hips toward the ball', inches(r.toBall.impact), `At the top: ${shift(r.toBall.top, 'toward the ball', 'away from it')}. At impact: ${shift(r.toBall.impact, 'toward the ball', 'away from it')}.`, r.toBall.sure]);
+      [`Hips ${r.toBall.impact < -0.5 ? 'away from' : 'toward'} the ball`, Math.abs(r.toBall.impact) < 0.5 ? 'Steady' : inches(r.toBall.impact), `At the top: ${shift(r.toBall.top, 'toward the ball', 'away from it')}. At impact: ${shift(r.toBall.impact, 'toward the ball', 'away from it')}.`, r.toBall.sure]);
   }
   if (r.shoulderTurn != null) for (const [n, x] of [['Shoulder turn', r.shoulderTurn], ['Hip turn', r.hipTurn]]) out.push([n, `about ${five(x)}\u00b0`, 'From setup to the top. Rough: could be 15\u00b0 out either way.', true]);
   return out;
@@ -297,7 +298,8 @@ function showNumbers() {
   $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure]) => `<div><dt>${n}</dt><dd class="big">${big}</dd><dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd></div>`).join('') : '';
   const w = !ready ? 'Set setup, top and impact to see your numbers.' : !r ? 'These positions need to run in order, setup, then top, then impact, on frames with a skeleton.'
     : r.wrongView ? `This looks like a ${set.view === 'face' ? 'down-the-line' : 'face-on'} video. Change the camera angle below, or these numbers will be wrong.`
-    : r.flipped ? 'This does not match your settings. Check right- or left-handed, or whether the video is mirrored.' : '';
+    : r.flipped ? 'This does not match your settings. Check right- or left-handed, or whether the video is mirrored.'
+    : state.cut && !state.touched.has('setup') ? 'This clip seems to start after your swing began, so tempo and anything measured from setup may be off. Next time, start filming a second or two earlier.' : '';
   $('warn').textContent = w; $('warn').hidden = !w;
   $('snote').textContent = 'Distances are estimates scaled from your height. ' + (state.slowSet ? '' : state.slow > 1 ? `The downswing looks slowed, so I guessed ${state.slow} times. Change it if that is wrong. It affects the seconds, not the tempo ratio.` : 'I guessed that this video plays in real time. Change it if it was slowed down.');
 }
