@@ -4,7 +4,7 @@ import { FilesetResolver, PoseLandmarker } from './lib/vision_bundle.js';
 const send = globalThis.fetch.bind(globalThis);
 globalThis.fetch = (u, o) => /odml\.pa\.googleapis\.com/.test(u?.url ?? u) ? Promise.resolve(new Response('')) : send(u, o);
 
-const T = globalThis.Tracking, S = globalThis.Swing, $ = id => document.getElementById(id);
+const T = globalThis.Tracking, S = globalThis.Swing, C = globalThis.Coach, $ = id => document.getElementById(id);
 const v = $('v'), c = $('c'), g = c.getContext('2d');
 const MAX_FRAMES = 700;
 const RED = '#ff5a4f', BLUE = '#3fc6ff', LIME = '#d9f25c';
@@ -59,21 +59,22 @@ function fit() {
   const d = Math.min(devicePixelRatio || 1, 3); c.width = Math.round(w * d); c.height = Math.round(w / r * d);
   draw();
 }
-function draw() {
-  g.clearRect(0, 0, c.width, c.height);
-  const W = c.width, H = c.height, u = Math.max(2, Math.min(W, H) / 130), f = state.frames;
-  if (state.path && f.length) {
+function draw() { g.clearRect(0, 0, c.width, c.height); paint(g, c.width, c.height, state.shown, state); }
+// opt: {body, path}
+function paint(g, W, H, now, opt) {
+  const u = Math.max(2, Math.min(W, H) / 130), f = state.frames;
+  if (opt.path && f.length) {
     g.lineWidth = u * 0.9; g.strokeStyle = LIME; g.lineJoin = g.lineCap = 'round'; g.setLineDash([]); g.beginPath();
     let pen = false;
     for (const { t, p } of f) {
-      if (t > state.shown + 0.001) break;
+      if (t > now + 0.001) break;
       if (!p) { pen = false; continue; }
       const h = T.hands(p); if (!h) { pen = false; continue; }
       pen ? g.lineTo(h[0] * W, h[1] * H) : g.moveTo(h[0] * W, h[1] * H); pen = true;
     }
     g.stroke();
   }
-  const p = state.body && T.poseAt(f, state.shown);
+  const p = opt.body && T.poseAt(f, now);
   if (!p) return;
   const line = (a, b, col) => {
     const sure = p[a][2] >= T.SEEN && p[b][2] >= T.SEEN;
@@ -104,11 +105,13 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 // Move to time t and resolve with the time of the frame really shown there.
 function seek(t) {
   return new Promise((ok, no) => {
-    let done = false, id;
+    let done = false, id, seen;
     const end = x => { if (done) return; done = true; clearTimeout(late); v.removeEventListener('seeked', on); if (RVFC) v.cancelVideoFrameCallback(id); x == null ? no(new Error('seek')) : ok(x); };
-    const on = () => RVFC ? setTimeout(() => end(v.currentTime), 90) : end(v.currentTime);
+    const on = () => RVFC ? setTimeout(() => end(seen ?? v.currentTime), 90) : end(v.currentTime);
     const late = setTimeout(() => end(null), 4000);
-    if (RVFC) id = v.requestVideoFrameCallback((_, m) => end(m.mediaTime));
+    // A frame from an earlier seek can still turn up first, so wait for one that belongs to t.
+    const got = (_, m) => { seen = m.mediaTime; if (Math.abs(seen - t) < 1.5 / state.fps) end(seen); else if (!done) id = v.requestVideoFrameCallback(got); };
+    if (RVFC) id = v.requestVideoFrameCallback(got);
     v.addEventListener('seeked', on);
     v.currentTime = Math.min(Math.max(t, 0), v.duration);
   });
@@ -152,7 +155,7 @@ $('file').onchange = async e => {
   if (state.url) URL.revokeObjectURL(state.url);
   $('marks').textContent = '';
   Object.assign(state, { frames: [], marks: null, url: URL.createObjectURL(file), shown: 0 });
-  for (const id of ['play', 'rep', 'meas', 'trim', 'box']) $(id).hidden = true;
+  for (const id of ['play', 'rep', 'meas', 'coach', 'trim', 'box']) $(id).hidden = true;
   $('guide').hidden = false; draw();
   try {
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; v.src = state.url; v.load(); setTimeout(no, 20000); });
@@ -195,7 +198,7 @@ async function scan(k) {
   const step = Math.max(1 / state.fps, (state.to - state.from) / MAX_FRAMES), n = Math.max(2, Math.floor((state.to - state.from) / step));
   const s = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight)), pic = document.createElement('canvas');
   pic.width = Math.round(v.videoWidth * s); pic.height = Math.round(v.videoHeight * s);
-  const x = pic.getContext('2d', { willReadFrequently: k.delegate === 'CPU' }), frames = []; state.frames = frames; state.sampled = 1 / step;
+  const x = pic.getContext('2d', { willReadFrequently: k.delegate === 'CPU' }), frames = []; state.frames = frames; state.steadied = false; state.sampled = 1 / step;
   k.clock += 1000; const base = k.clock; let last = -1, missed = 0, spent = 0;
   for (let i = 0; i < n && !state.stop; i++) {
     let t; try { t = await seek(state.from + (i + 0.5) * step); missed = 0; } catch { if (++missed > 3) throw new Error('seek'); continue; }
@@ -212,7 +215,7 @@ async function scan(k) {
 }
 $('go').onclick = async () => {
   if (state.busy) return;
-  fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = true; $('marks').textContent = ''; setBusy(true); busy('Loading the tracker', 0);
+  fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = $('coach').hidden = true; $('marks').textContent = ''; setBusy(true); busy('Loading the tracker', 0);
   let part = 'load';
   try {
     let k; try { k = await getKit(set.model, 'GPU'); } catch (e) { if (e.message === 'download') throw e; k = await getKit(set.model, 'CPU'); }
@@ -245,10 +248,67 @@ $('slow').onchange = e => { state.slow = +e.target.value; state.slowSet = true; 
 const aspect = () => v.videoWidth / v.videoHeight;
 function locate() {
   const m = S.find(state.frames, aspect()), span = state.to - state.from;
+  if (!state.steadied) { T.steady(state.frames, m ? m.finish - m.setup : span / 3, aspect(), m ? m.finish + (m.finish - m.setup) / 4 : undefined); state.steadied = true; }
   state.marks = m || Object.fromEntries(S.NAMES.map((n, i) => [n, state.from + span * (i + 0.5) / 4]));
   state.found = !!m; state.unsure = m?.unsure || []; state.pick = 'setup'; state.slow = m ? S.slowBy(m) : 1; state.slowSet = false; state.touched = new Set();
   state.cut = !!m?.cut;
-  $('meas').hidden = false; showNumbers(); showReport(); goTo('setup');
+  $('meas').hidden = false; goTo('setup'); showNumbers(); showReport();
+}
+
+// ---- Coaching
+const AT = { setup: 'At setup', top: 'At the top', impact: 'At impact' };
+const PART = { arm: 'your lead arm', head: 'your head', hips: 'your hips', posture: 'your posture' };
+function showCoach(r, ready) {
+  const box = $('coach'), noSetup = state.unsure.includes('setup') && !state.touched.has('setup');
+  const a = ready ? C.advise(r, { view: set.view, trust: T.verdict(T.report(state.frames)), noSetup }) : { stop: 'positions' };
+  box.hidden = false; state.advice = a;
+  const stop = { positions: 'Set the swing positions below first, then your coaching will appear here.', settings: 'The camera angle or right- and left-handed setting does not match this video. Fix that first, then your coaching will appear here.',
+    tracking: 'The tracking was not reliable enough to coach from. See the filming tips below and try another video.' }[a.stop];
+  const n = a.picks?.length || 0, thin = !n && !a.good?.length;
+  $('ch').textContent = stop ? 'No coaching for this one yet' : n ? (n === 1 ? 'One thing to work on' : 'Two things to work on') : thin ? 'Not enough to coach from' : 'Nothing stands out to fix';
+  $('cp').textContent = stop || (n ? `${n > 1 ? 'Start with the first and leave the second until it feels easier. ' : ''}One swing can mislead, so check that it shows up in two or three before you change anything.`
+    : thin ? 'What could be measured looks fine, but too much was missing to say more. Film another swing.' : 'Everything measured is inside the general guide ranges. Film from the other angle to check the rest.');
+  $('tipsets').innerHTML = (a.picks || []).map((p, i) => `<article><figure><canvas id="shot${i}" hidden></canvas><figcaption>${AT[p.at]}${p.setup && ['head', 'hips', 'spine'].includes(p.show) ? '. The dashed line shows where you started.' : ''}</figcaption></figure>
+    <div><h3>${p.title}</h3><p>${p.see}${p.size < 0.25 ? ' This one is only just outside the range.' : ''}</p><p>${p.why}</p><strong>Drill: ${p.drill}</strong><ol>${p.steps.map(s => `<li>${s}</li>`).join('')}</ol><p><strong>In your next video, look for:</strong> ${p.next}.</p></div></article>`).join('');
+  $('good').innerHTML = (a.good || []).map(s => `<li>${s}</li>`).join(''); $('goodbox').hidden = !a.good?.length;
+  const miss = [a.skip?.setup && 'Your setup was not filmed, so head, hips, posture, tempo and turn were left out.', a.skip?.hidden.length && `Part of the body was hidden, so ${a.skip.hidden.map(k => PART[k]).join(' and ')} ${a.skip.hidden.length > 1 ? 'were' : 'was'} left out.`].filter(Boolean).join(' ');
+  $('cnote').textContent = stop ? '' : `${miss} Based on the swing positions below, so check those first. The ranges are general guides and have not been reviewed by an instructor. Stop any drill that hurts.`.trim();
+  if (n) shots(a.picks);
+}
+// Pictures of the video at each point, with the part that matters picked out.
+let shotRun = 0;
+async function shots(picks) {
+  const run = ++shotRun; if (state.busy) return;
+  const back = state.marks[state.pick]; state.busy = true;
+  for (let i = 0; i < picks.length && run === shotRun; i++) {
+    try {
+      const want = state.marks[picks[i].at]; let t = -9;
+      for (let k = 0; k < 4 && Math.abs(t - want) > 1.5 / state.fps; k++) t = await seek(want + 0.4 / state.fps);
+      const el = $('shot' + i); if (!el || run !== shotRun) break;
+      if (Math.abs(t - want) > 1.5 / state.fps) continue; // never show a picture of the wrong moment
+      el.dataset.t = t;
+      const s = Math.min(1, 720 / v.videoWidth); el.width = Math.round(v.videoWidth * s); el.height = Math.round(v.videoHeight * s);
+      const x = el.getContext('2d'); x.drawImage(v, 0, 0, el.width, el.height);
+      paint(x, el.width, el.height, t, { body: true }); mark(x, el.width, el.height, picks[i].show, t); el.hidden = false;
+      el.setAttribute('role', 'img'); el.setAttribute('aria-label', `${AT[picks[i].at]}: ${picks[i].title}`);
+    } catch {}
+  }
+  state.busy = false;
+  if (state.marks) { v.currentTime = Math.min(v.duration, back + 0.4 / state.fps); showPick(); }
+}
+function mark(x, W, H, what, t) {
+  const p = T.poseAt(state.frames, t), s = T.poseAt(state.frames, state.marks.setup); if (!p || !s) return;
+  const u = Math.max(2, Math.min(W, H) / 130), right = set.hand === 'right', m = (q, a, b) => [(q[a][0] + q[b][0]) / 2 * W, (q[a][1] + q[b][1]) / 2 * H];
+  const line = (pts, dash) => { x.setLineDash(dash ? [u * 3, u * 2.4] : []); x.lineCap = dash ? 'butt' : 'round'; x.lineJoin = 'round';
+    for (const [w, col] of [[u * 3.4, 'rgba(0,0,0,.55)'], [u * 2, LIME]]) { x.lineWidth = w; x.strokeStyle = col; x.beginPath(); pts.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](...q)); x.stroke(); } x.setLineDash([]); };
+  const pt = i => [p[i][0] * W, p[i][1] * H];
+  if (what === 'arm') line((right ? [11, 13, 15] : [12, 14, 16]).map(pt));
+  if (what === 'shoulders') line([11, 12].map(pt));
+  if (what === 'spine') { line([m(s, 23, 24), m(s, 11, 12)], true); line([m(p, 23, 24), m(p, 11, 12)]); }
+  if (what === 'head' || what === 'hips') {
+    const [a, b] = what === 'head' ? [7, 8] : [23, 24], now = m(p, a, b), was = m(s, a, b), h = H * 0.11;
+    line([[was[0], was[1] - h], [was[0], was[1] + h]], true); x.beginPath(); x.arc(now[0], now[1], u * (what === 'head' ? 5 : 2.5), 0, 7); x.lineWidth = u * 2; x.strokeStyle = LIME; x.stroke();
+  }
 }
 function goTo(n) { state.pick = n; v.pause(); v.currentTime = Math.min(v.duration, state.marks[n] + 0.4 / state.fps); showMarks(); }
 const at = n => Math.abs(state.shown - state.marks[n]) < 0.6 / state.fps;
@@ -294,7 +354,7 @@ function showNumbers() {
   if (ready && !state.found && !state.slowSet) state.slow = S.slowBy(state.marks);
   $('slow').value = state.slow;
   const r = ready ? S.measure(state.frames, state.marks, { view: set.view, hand: set.hand, aspect: aspect(), height: set.height, slow: state.slow }) : null;
-  state.result = r;
+  state.result = r; showCoach(r, ready);
   $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure]) => `<div><dt>${n}</dt><dd class="big">${big}</dd><dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd></div>`).join('') : '';
   const w = !ready ? 'Set setup, top and impact to see your numbers.' : !r ? 'These positions need to run in order, setup, then top, then impact, on frames with a skeleton.'
     : r.wrongView ? `This looks like a ${set.view === 'face' ? 'down-the-line' : 'face-on'} video. Change the camera angle below, or these numbers will be wrong.`

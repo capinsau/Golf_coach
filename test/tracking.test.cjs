@@ -17,3 +17,8 @@ test('slow motion is not told to use slow motion', () => {
   const r = T.report([{ t: 0, p: pose(.5) }]);
   assert.ok(!T.advice(r, 'face', 240, 140).length); assert.ok(T.advice(r, 'face', 30, 30).some(s => /Slow motion/.test(s)));
 });
+const feet = (n, vis, move) => Array.from({ length: n }, (_, i) => { const p = pose(.5); p[11] = [.5, .2, 1]; for (const j of [27, 29, 31]) p[j] = [.5 + move(i), .8, vis]; for (const j of [28, 30, 32]) p[j] = [.4, .8, 1]; return { t: i / 30, p }; });
+test('a half-hidden foot that jumps is held still', () => { const f = T.steady(feet(90, .7, i => i > 40 && i < 50 ? .1 : 0), 1.5, .56); assert.ok(f.every(q => Math.abs(q.p[27][0] - .5) < 1e-9)); });
+test('a clear foot that really moves still moves', () => { const f = T.steady(feet(90, .99, i => i > 60 && i < 75 ? .1 : i % 3 * .002), 1.5, .56); assert.ok(Math.abs(f[68].p[27][0] - .6) < .001); assert.ok(Math.abs(f[20].p[27][0] - f[21].p[27][0]) < .001); });
+test('a hidden foot that steps away for good is followed', () => { const f = T.steady(feet(120, .7, i => i > 60 ? .2 : 0), 1, .56); assert.ok(Math.abs(f[100].p[27][0] - .7) < 1e-9); });
+test('after the swing a hidden foot is followed sooner', () => { const f = T.steady(feet(150, .7, i => i > 90 ? .2 : 0), 1.5, .56, 2.8); assert.ok(Math.abs(f[100].p[27][0] - .7) < 1e-9); assert.ok(Math.abs(f[80].p[27][0] - .5) < 1e-9); });

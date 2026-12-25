@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Golf swing coach</title>
-<meta name="claude:search" content="A golf swing video analyzer. You choose a swing video, it draws a skeleton over the golfer's body, finds setup, top, impact and finish, and measures tempo, posture and sway. You can step through frame by frame. A deep green video stage sits over white controls. Also called a swing tracker or golf pose tracker.">
+<meta name="claude:search" content="A golf swing video analyzer. You choose a swing video, it draws a skeleton over the golfer's body, finds setup, top, impact and finish, measures tempo, posture and sway, and suggests one or two things to work on with a drill for each. You can step through frame by frame. A deep green video stage sits over white controls. Also called a swing tracker or golf pose tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@700&display=swap">
 <style>
@@ -52,7 +52,12 @@ select{min-height:44px;font:500 16px Barlow,system-ui,sans-serif;padding:8px 12p
 .nums{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:4px 32px}
 .nums div{border-top:1.5px solid var(--line);padding:12px 0}.nums dt{font-weight:600}.nums dd{margin:0}
 .nums .big{font:700 30px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif}.nums .sub{color:var(--soft)}
-.note{color:var(--soft)}#warn{color:var(--flag);font-weight:600}
+.note{color:var(--soft)}
+#tipsets{display:grid;gap:28px}#tipsets article{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:16px 28px;align-items:start}
+#tipsets figure{margin:0;background:var(--field);color:#fff}#tipsets canvas{display:block;width:100%;height:auto}#tipsets figcaption{padding:8px 12px;font-size:15px}
+#tipsets h3{font:700 22px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif;margin:0 0 8px}#tipsets p{margin:0 0 10px}#tipsets ol{margin:4px 0 12px;padding-left:22px}#tipsets li{margin:3px 0}
+#good{margin:0;padding-left:20px}
+@media(max-width:600px){#tipsets article{grid-template-columns:minmax(0,1fr)}#tipsets figure{max-width:300px}}#warn{color:var(--flag);font-weight:600}
 </style></head><body>
 <header><h1>Golf swing coach</h1><p>See how your body moves through the swing. Your video stays on this device.</p></header>
 <section class="stage" aria-label="Swing video">
@@ -72,6 +77,12 @@ select{min-height:44px;font:500 16px Barlow,system-ui,sans-serif;padding:8px 12p
   </section>
   <p id="err" role="alert" hidden></p>
   <section class="stack" id="busy" hidden aria-live="polite"><p id="bmsg"></p><progress id="bar" max="1" value="0"></progress><div><button id="stop">Stop</button></div></section>
+  <section class="stack" id="coach" hidden>
+    <h2 id="ch"></h2><p id="cp"></p>
+    <div id="tipsets"></div>
+    <div id="goodbox"><h2 style="margin-bottom:8px">What is working</h2><ul id="good"></ul></div>
+    <p class="note" id="cnote"></p>
+  </section>
   <section class="stack" id="meas" hidden>
     <h2>Swing positions</h2>
     <p id="mhelp"></p>
@@ -95,5 +106,5 @@ select{min-height:44px;font:500 16px Barlow,system-ui,sans-serif;padding:8px 12p
     <div><input class="vh" type="file" id="file" accept="video/*"><label class="file" for="file" id="fl">Choose a swing video</label></div>
   </section>
 </main>
-<script src="tracking.js"></script><script src="swing.js"></script><script type="module" src="app.js"></script>
+<script src="tracking.js"></script><script src="swing.js"></script><script src="coach.js"></script><script type="module" src="app.js"></script>
 </body></html>

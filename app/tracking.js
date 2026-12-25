@@ -24,6 +24,29 @@
     return [a[0] * k + b[0] * (1 - k), a[1] * k + b[1] * (1 - k)];
   }
 
+  // Feet stay planted for most of a swing, but the tracker lets a half-hidden foot slide about. Hold such a foot where it
+  // usually is over a stretch of about one swing (len, in seconds of video), which still follows a drifting camera or a real
+  // step. After the swing (until), when people walk off, it follows sooner. A clearly seen foot only loses its small jitter, so a lifting heel still shows. Changes the frames in place.
+  function steady(frames, len, aspect, until = Infinity) {
+    const f = frames.filter(q => q.p); if (f.length < 5) return frames;
+    const mid = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+    const tall = mid(f.map(q => Math.hypot((q.p[27][0] - q.p[11][0]) * aspect, q.p[27][1] - q.p[11][1]))) / 0.78 || 1;
+    const rolling = (i, j, width) => { const v = f.map(q => q.p[i][j]); let a = 0, b = 0; return f.map(q => { while (f[a].t < q.t - width / 2) a++; while (b < f.length && f[b].t <= q.t + width / 2) b++; return mid(v.slice(a, b)); }); };
+    for (const [ankle, heel, toe, knee] of [[27, 29, 31, 25], [28, 30, 32, 26]]) {
+      const hidden = mid(f.map(q => q.p[ankle][2])) < 0.9;
+      for (const i of [ankle, heel, toe]) {
+        const long = [0, 1].map(j => rolling(i, j, len)), quick = [0, 1].map(j => rolling(i, j, len / 5));
+        const after = f.map(q => Math.min(1, Math.max(0, (q.t - until) / (len / 5)))), [X, Y] = [0, 1].map(j => long[j].map((x, n) => x + (quick[j][n] - x) * after[n]));
+        f.forEach((q, n) => {
+          const p = q.p[i], off = Math.hypot((p[0] - X[n]) * aspect, p[1] - Y[n]) / tall, u = hidden ? 0 : Math.min(1, Math.max(0, (off - 0.015) / 0.02)), k = u * u * (3 - 2 * u);
+          q.p[i] = [X[n] + (p[0] - X[n]) * k, Y[n] + (p[1] - Y[n]) * k, p[2]];
+        });
+      }
+      if (hidden) { const X = rolling(knee, 0, len / 6), Y = rolling(knee, 1, len / 6); f.forEach((q, n) => q.p[knee] = [X[n], Y[n], q.p[knee][2]]); }
+    }
+    return frames;
+  }
+
   // Frame rate from presentation times, snapped to a usual camera rate when close.
   function frameRate(times) {
     const d = times.slice(1).map((t, i) => t - times[i]).filter(x => x > 0.001).sort((a, b) => a - b);
@@ -72,6 +95,6 @@
   const verdict = r => r.found < 80 || r.inFrame < 60 || r.jumps > 8 ? 'poor'
     : r.found < 95 || r.body < 80 || r.inFrame < 90 || r.jumps > 2 ? 'fair' : 'good';
 
-  const api = { SEEN, poseAt, hands, frameRate, report, advice, verdict };
+  const api = { SEEN, poseAt, hands, steady, frameRate, report, advice, verdict };
   if (typeof module !== 'undefined') module.exports = api; else root.Tracking = api;
 })(globalThis);

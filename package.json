@@ -1,6 +1,6 @@
 {
   "name": "golf-swing-coach",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Golf swing tracker and measurements that run in the browser",
   "scripts": {
