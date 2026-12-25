@@ -24,6 +24,7 @@ $('sets').innerHTML = Object.entries(OPTS).map(([k, [title, list]]) => `<fieldse
 $('speeds').innerHTML = seg('speed', [['1', 'Full'], ['0.5', '½'], ['0.25', '¼'], ['0.125', '⅛']], '0.25');
 $('sets').addEventListener('change', e => {
   set[e.target.name] = e.target.value;
+  if (e.target.name === 'hand') state.cast = null;
   save(); guide(); draw(); if (state.frames.length) { showReport(); showNumbers(); }
 });
 
@@ -155,7 +156,7 @@ $('file').onchange = async e => {
   if (state.url) URL.revokeObjectURL(state.url);
   $('marks').textContent = '';
   Object.assign(state, { frames: [], marks: null, url: URL.createObjectURL(file), shown: 0 });
-  for (const id of ['play', 'rep', 'meas', 'coach', 'trim', 'box']) $(id).hidden = true;
+  for (const id of ['play', 'rep', 'meas', 'coach', 'cast', 'trim', 'box']) $(id).hidden = true;
   $('guide').hidden = false; draw();
   try {
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; v.src = state.url; v.load(); setTimeout(no, 20000); });
@@ -198,7 +199,7 @@ async function scan(k) {
   const step = Math.max(1 / state.fps, (state.to - state.from) / MAX_FRAMES), n = Math.max(2, Math.floor((state.to - state.from) / step));
   const s = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight)), pic = document.createElement('canvas');
   pic.width = Math.round(v.videoWidth * s); pic.height = Math.round(v.videoHeight * s);
-  const x = pic.getContext('2d', { willReadFrequently: k.delegate === 'CPU' }), frames = []; state.frames = frames; state.steadied = false; state.sampled = 1 / step;
+  const x = pic.getContext('2d', { willReadFrequently: k.delegate === 'CPU' }), frames = []; state.frames = frames; state.steadied = false; state.cast = null; state.sampled = 1 / step;
   k.clock += 1000; const base = k.clock; let last = -1, missed = 0, spent = 0;
   for (let i = 0; i < n && !state.stop; i++) {
     let t; try { t = await seek(state.from + (i + 0.5) * step); missed = 0; } catch { if (++missed > 3) throw new Error('seek'); continue; }
@@ -215,7 +216,7 @@ async function scan(k) {
 }
 $('go').onclick = async () => {
   if (state.busy) return;
-  fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = $('coach').hidden = true; $('marks').textContent = ''; setBusy(true); busy('Loading the tracker', 0);
+  fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = $('coach').hidden = $('cast').hidden = true; state.cast = null; $('marks').textContent = ''; setBusy(true); busy('Loading the tracker', 0);
   let part = 'load';
   try {
     let k; try { k = await getKit(set.model, 'GPU'); } catch (e) { if (e.message === 'download') throw e; k = await getKit(set.model, 'CPU'); }
@@ -256,7 +257,7 @@ function locate() {
 }
 
 // ---- Coaching
-const AT = { setup: 'At setup', top: 'At the top', impact: 'At impact' };
+const AT = { level: 'With your lead forearm level', setup: 'At setup', top: 'At the top', impact: 'At impact' };
 const PART = { arm: 'your lead arm', head: 'your head', hips: 'your hips', posture: 'your posture' };
 function showCoach(r, ready) {
   const box = $('coach'), noSetup = state.unsure.includes('setup') && !state.touched.has('setup');
@@ -276,16 +277,19 @@ function showCoach(r, ready) {
   if (n) shots(a.picks);
 }
 // Pictures of the video at each point, with the part that matters picked out.
+async function reach(want) {
+  for (let k = 0; k < 4; k++) { const t = await seek(want + 0.4 / state.fps); if (Math.abs(t - want) <= 1.5 / state.fps) return t; }
+  return null;
+}
 let shotRun = 0;
 async function shots(picks) {
   const run = ++shotRun; if (state.busy) return;
   const back = state.marks[state.pick]; state.busy = true;
   for (let i = 0; i < picks.length && run === shotRun; i++) {
     try {
-      const want = state.marks[picks[i].at]; let t = -9;
-      for (let k = 0; k < 4 && Math.abs(t - want) > 1.5 / state.fps; k++) t = await seek(want + 0.4 / state.fps);
+      const want = picks[i].at === 'level' ? state.cast.steps.level.t : state.marks[picks[i].at], t = await reach(want);
       const el = $('shot' + i); if (!el || run !== shotRun) break;
-      if (Math.abs(t - want) > 1.5 / state.fps) continue; // never show a picture of the wrong moment
+      if (t == null) continue; // never show a picture of the wrong moment
       el.dataset.t = t;
       const s = Math.min(1, 720 / v.videoWidth); el.width = Math.round(v.videoWidth * s); el.height = Math.round(v.videoHeight * s);
       const x = el.getContext('2d'); x.drawImage(v, 0, 0, el.width, el.height);
@@ -303,6 +307,7 @@ function mark(x, W, H, what, t) {
     for (const [w, col] of [[u * 3.4, 'rgba(0,0,0,.55)'], [u * 2, LIME]]) { x.lineWidth = w; x.strokeStyle = col; x.beginPath(); pts.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](...q)); x.stroke(); } x.setLineDash([]); };
   const pt = i => [p[i][0] * W, p[i][1] * H];
   if (what === 'arm') line((right ? [11, 13, 15] : [12, 14, 16]).map(pt));
+  if (what === 'shaft') { line((right ? [13, 15] : [14, 16]).map(pt)); line(state.cast.steps.level.taps.map(q => [q[0] * W, q[1] * H])); }
   if (what === 'shoulders') line([11, 12].map(pt));
   if (what === 'spine') { line([m(s, 23, 24), m(s, 11, 12)], true); line([m(p, 23, 24), m(p, 11, 12)]); }
   if (what === 'head' || what === 'hips') {
@@ -325,7 +330,7 @@ function showMarks() {
   showPick();
 }
 $('pos').onclick = e => { const b = e.target.closest('button'); if (b && !state.busy) { goTo(b.dataset.n); $('pos-' + state.pick).focus({ preventScroll: true }); } };
-$('move').onclick = () => { state.marks[state.pick] = state.shown; state.touched.add(state.pick); showNumbers(); };
+$('move').onclick = () => { state.marks[state.pick] = state.shown; state.touched.add(state.pick); if (/top|impact/.test(state.pick)) state.cast = null; showNumbers(); };
 $('auto').onclick = () => locate();
 const inches = x => `${Math.abs(x).toFixed(1)} in`, cm = x => `${Math.abs(x * 2.54).toFixed(0)} cm`;
 const shift = (x, plus, minus) => Math.abs(x) < 0.5 ? 'almost none' : `${inches(x)} (${cm(x)}) ${x > 0 ? plus : minus}`;
@@ -354,7 +359,8 @@ function showNumbers() {
   if (ready && !state.found && !state.slowSet) state.slow = S.slowBy(state.marks);
   $('slow').value = state.slow;
   const r = ready ? S.measure(state.frames, state.marks, { view: set.view, hand: set.hand, aspect: aspect(), height: set.height, slow: state.slow }) : null;
-  state.result = r; showCoach(r, ready);
+  if (r && state.cast?.done) r.cast = state.cast.done;
+  state.result = r; showCoach(r, ready); showCast();
   $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure]) => `<div><dt>${n}</dt><dd class="big">${big}</dd><dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd></div>`).join('') : '';
   const w = !ready ? 'Set setup, top and impact to see your numbers.' : !r ? 'These positions need to run in order, setup, then top, then impact, on frames with a skeleton.'
     : r.wrongView ? `This looks like a ${set.view === 'face' ? 'down-the-line' : 'face-on'} video. Change the camera angle below, or these numbers will be wrong.`
@@ -363,5 +369,73 @@ function showNumbers() {
   $('warn').textContent = w; $('warn').hidden = !w;
   $('snote').textContent = 'Distances are estimates scaled from your height. ' + (state.slowSet ? '' : state.slow > 1 ? `The downswing looks slowed, so I guessed ${state.slow} times. Change it if that is wrong. It affects the seconds, not the tempo ratio.` : 'I guessed that this video plays in real time. Change it if it was slowed down.');
 }
+
+// ---- Casting check: the person marks the shaft on two or three frames, because the club is too blurred to find reliably
+const STEP = { top: ['At the top', 'Top'], level: ['Lead forearm level', 'Forearm level'], late: ['Just before impact', 'Just before impact'] };
+const pic = document.createElement('canvas');
+function showCast() {
+  const ok = set.view === 'face' && state.found && state.result && !state.result.wrongView && !state.result.flipped; $('cast').hidden = !ok; if (!ok) return;
+  const k = state.cast, open = !!k?.now, fast = state.fps * state.slow >= 100;
+  $('caststep').hidden = !open; $('castgo').hidden = open; $('castb').textContent = k?.done ? 'Check again' : 'Check for casting';
+  const d = k?.done, five = x => Math.round(x / 5) * 5;
+  let say = 'Casting is letting the wrist angle go too early on the way down. The app follows your body, not the club, so you mark the shaft on ' + (fast ? 'three' : 'two') + ' frames and it measures the angle.' + (fast ? '' : ' This clip is at normal speed, so the club may be blurred. Slow motion works much better.');
+  if (k?.none) say = 'The app could not find the moment your lead forearm is level in this clip, so it cannot check for casting. Check the top and impact positions below, then try again.';
+  if (d) say = d.level == null ? 'Without the forearm-level frame there is not enough to judge casting. Try a clip where the club stays in the picture.'
+    : d.top != null && d.top - d.level < 15 && d.level < 70 ? 'You hold on to the angle you have, but you do not set much of it going back. That is a different thing from casting.'
+    : d.level >= 80 ? 'No sign of casting here. You keep most of your wrist angle until your forearm is level.' : d.level >= 70 ? 'Borderline. You lose some wrist angle early, but not a lot. Check another swing.'
+    : 'It looks like you are casting. Too much wrist angle has gone by the time your forearm is level.';
+  $('castp').textContent = say;
+  $('castn').innerHTML = d && !open ? ['top', 'level', 'late'].filter(n => d[n] != null).map(n => `<div><dt>${STEP[n][1]}</dt><dd class="big">about ${five(d[n])}°</dd><dd class="sub">${{ top: 'Wrist angle set at the top.', level: 'This one decides it. 80° or more is good, under 70° suggests casting.', late: 'For interest only: blur makes this one rough.' }[n]}</dd></div>`).join('') : '';
+}
+$('castb').onclick = async () => {
+  if (state.busy || !state.marks) return;
+  const t = S.castTimes(state.frames, state.marks, { hand: set.hand, slow: state.slow, fps: state.fps });
+  if (!t) { state.cast = { none: true }; return showCast(); }
+  state.cast = { list: Object.keys(t), steps: Object.fromEntries(Object.entries(t).map(([n, x]) => [n, { t: x, base: x, taps: [] }])), now: Object.keys(t)[0], before: state.cast?.done ? state.cast : null };
+  showCast(); await castFrame();
+};
+async function castFrame() {
+  const k = state.cast, s = k.steps[k.now]; v.pause(); state.busy = true; let t = null; try { t = await reach(s.t); } catch {} state.busy = false;
+  if (state.cast !== k) return;
+  if (t == null) { $('castq').textContent = 'That frame did not load. Try the next or previous one.'; return; }
+  s.t = t; const p = T.poseAt(state.frames, t), W = v.videoWidth, H = v.videoHeight, h = p && T.hands(p) || [0.5, 0.5], side = Math.min(W, H) * 0.9;
+  k.box = [Math.min(W - side, Math.max(0, h[0] * W - side / 2)), Math.min(H - side, Math.max(0, h[1] * H - side / 2)), side];
+  pic.width = pic.height = $('castc').width = $('castc').height = Math.min(1080, Math.round(side));
+  pic.getContext('2d').drawImage(v, ...k.box, side, 0, 0, pic.width, pic.height); castDraw();
+}
+function castDraw() {
+  const k = state.cast, s = k.steps[k.now], el = $('castc'), x = el.getContext('2d'), z = el.width, [bx, by, side] = k.box, u = z / 130;
+  const at = q => [(q[0] * v.videoWidth - bx) / side * z, (q[1] * v.videoHeight - by) / side * z], p = T.poseAt(state.frames, s.t);
+  x.drawImage(pic, 0, 0);
+  const seg = (a, b, col) => { for (const [w, c2] of [[u * 1.7, 'rgba(0,0,0,.55)'], [u * 0.9, col]]) { x.lineWidth = w; x.strokeStyle = c2; x.lineCap = 'round'; x.beginPath(); x.moveTo(...a); x.lineTo(...b); x.stroke(); } };
+  if (p) seg(...(set.hand === 'right' ? [13, 15] : [14, 16]).map(i => at(p[i])), RED);
+  if (s.taps.length === 2) seg(...s.taps.map(at), LIME);
+  for (const q of s.taps) { x.beginPath(); x.arc(...at(q), u * 1.6, 0, 7); x.fillStyle = LIME; x.fill(); x.lineWidth = u * 0.5; x.strokeStyle = '#000'; x.stroke(); }
+  const n = k.list.indexOf(k.now), a = s.taps.length === 2 && p ? S.hinge(p, set.hand, aspect(), ...s.taps) : null; s.angle = a;
+  $('casth').textContent = `${STEP[k.now][0]} (${n + 1} of ${k.list.length})`;
+  $('castq').textContent = ['Tap the shaft just past your hands.', 'Now tap the shaft again, as far toward the clubhead as you can see it.', a == null ? '' : `Wrist angle: about ${Math.round(a / 5) * 5}°. If the line sits on the shaft, tap ${n + 1 < k.list.length ? 'Next' : 'Finish'}.`][s.taps.length];
+  $('cnext').textContent = n + 1 < k.list.length ? 'Next' : 'Finish'; $('cnext').disabled = a == null; $('cundo').disabled = !s.taps.length;
+  const far = Math.max(1, Math.round(0.017 * state.fps * state.slow)) + 0.5;
+  $('cprev').disabled = s.t - 1 / state.fps < s.base - far / state.fps; $('cnextf').disabled = s.t + 1 / state.fps > s.base + far / state.fps;
+}
+$('castc').onclick = e => {
+  const k = state.cast; if (!k?.now || state.busy || !k.box) return;
+  const s = k.steps[k.now], r = $('castc').getBoundingClientRect(), q = [(k.box[0] + (e.clientX - r.left) / r.width * k.box[2]) / v.videoWidth, (k.box[1] + (e.clientY - r.top) / r.height * k.box[2]) / v.videoHeight];
+  if (s.taps.length === 2) s.taps = [];
+  if (s.taps.length && Math.hypot((q[0] - s.taps[0][0]) * v.videoWidth, (q[1] - s.taps[0][1]) * v.videoHeight) < k.box[2] * 0.08) { $('castq').textContent = 'Those two points are too close together. Tap farther along the shaft.'; return; }
+  s.taps.push(q); castDraw();
+};
+const nudge = n => { const k = state.cast; if (!k?.now || state.busy) return; const s = k.steps[k.now]; s.t += n / state.fps; s.taps = []; castFrame(); };
+$('cprev').onclick = () => nudge(-1); $('cnextf').onclick = () => nudge(1);
+$('cundo').onclick = () => { state.cast.steps[state.cast.now].taps.pop(); castDraw(); };
+$('cbri').onclick = () => { const on = $('cbri').getAttribute('aria-pressed') !== 'true'; $('cbri').setAttribute('aria-pressed', on); $('castc').style.filter = on ? 'brightness(1.9) contrast(1.1)' : ''; };
+$('cstop').onclick = () => { state.cast = state.cast.before; showCast(); goTo(state.pick); };
+function castOn(skip) {
+  const k = state.cast; if (!k?.now || state.busy) return; if (skip) { k.steps[k.now].taps = []; k.steps[k.now].angle = null; }
+  const n = k.list[k.list.indexOf(k.now) + 1];
+  if (n) { k.now = n; return castFrame(); }
+  k.now = null; k.done = Object.fromEntries(k.list.map(x => [x, k.steps[x].angle ?? null])); showNumbers(); $('cast').scrollIntoView({ block: 'start' });
+}
+$('cnext').onclick = () => castOn(false); $('cskip').onclick = () => castOn(true);
 guide();
 globalThis.swing = state;

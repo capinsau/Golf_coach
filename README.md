@@ -9,4 +9,6 @@ Stages 1 to 3: swing tracker, positions and measurements, coaching. Runs entirel
 - `app/lib/`: MediaPipe Tasks Vision (Apache 2.0) and its pose models (`full`, `heavy`)
 - `npm test`: unit tests
 
+The casting check (face-on only) asks the golfer to mark the club shaft on two or three frames.
+
 Next: 4) progress.

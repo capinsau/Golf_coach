@@ -19,3 +19,7 @@ test('no advice from numbers that cannot be trusted', () => {
   const hid = C.advise({ ...bad, arm: { ...bad.arm, sure: false } }, { view: 'face', trust: 'good' }); assert.ok(!hid.picks.some(p => p.group === 'arm')); assert.deepEqual(hid.skip.hidden, ['arm']);
 });
 test('every rule is complete', () => { for (const q of C.RULES) for (const k of ['title', 'why', 'drill', 'next', 'at']) assert.ok(q[k], q.id + ' ' + k); });
+test('casting is only judged once the shaft is marked', () => {
+  assert.deepEqual(ids(face()), []); assert.deepEqual(ids(face({ cast: { top: 100, level: 50, late: 10 } })), ['cast']); assert.deepEqual(ids(face({ cast: { top: 100, level: 95, late: 40 } })), []);
+  assert.deepEqual(ids(face({ cast: { top: null, level: 50, late: null } })), ['cast']); assert.deepEqual(ids(face({ cast: { top: 60, level: 55, late: 10 } })), []); assert.deepEqual(ids(face({ cast: { top: 90, level: null, late: 10 } })), []);
+});

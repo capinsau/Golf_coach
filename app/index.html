@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Golf swing coach</title>
-<meta name="claude:search" content="A golf swing video analyzer. You choose a swing video, it draws a skeleton over the golfer's body, finds setup, top, impact and finish, measures tempo, posture and sway, and suggests one or two things to work on with a drill for each. You can step through frame by frame. A deep green video stage sits over white controls. Also called a swing tracker or golf pose tracker.">
+<meta name="claude:search" content="A golf swing video analyzer. You choose a swing video, it draws a skeleton over the golfer's body, finds setup, top, impact and finish, measures tempo, posture and sway, suggests one or two things to work on with a drill for each, and has a casting check where you mark the club shaft. You can step through frame by frame. A deep green video stage sits over white controls. Also called a swing tracker or golf pose tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@700&display=swap">
 <style>
@@ -56,6 +56,7 @@ select{min-height:44px;font:500 16px Barlow,system-ui,sans-serif;padding:8px 12p
 #tipsets{display:grid;gap:28px}#tipsets article{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:16px 28px;align-items:start}
 #tipsets figure{margin:0;background:var(--field);color:#fff}#tipsets canvas{display:block;width:100%;height:auto}#tipsets figcaption{padding:8px 12px;font-size:15px}
 #tipsets h3{font:700 22px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif;margin:0 0 8px}#tipsets p{margin:0 0 10px}#tipsets ol{margin:4px 0 12px;padding-left:22px}#tipsets li{margin:3px 0}
+#castc{display:block;width:100%;max-width:520px;height:auto;cursor:crosshair;touch-action:manipulation}#cast h3{font:700 20px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif;margin:0}
 #good{margin:0;padding-left:20px}
 @media(max-width:600px){#tipsets article{grid-template-columns:minmax(0,1fr)}#tipsets figure{max-width:300px}}#warn{color:var(--flag);font-weight:600}
 </style></head><body>
@@ -82,6 +83,17 @@ select{min-height:44px;font:500 16px Barlow,system-ui,sans-serif;padding:8px 12p
     <div id="tipsets"></div>
     <div id="goodbox"><h2 style="margin-bottom:8px">What is working</h2><ul id="good"></ul></div>
     <p class="note" id="cnote"></p>
+  </section>
+  <section class="stack" id="cast" hidden>
+    <h2>Casting check</h2><p id="castp"></p>
+    <div id="castgo"><button id="castb">Check for casting</button></div>
+    <div class="stack" id="caststep" hidden>
+      <h3 id="casth"></h3><p id="castq" aria-live="polite"></p>
+      <canvas id="castc" tabindex="0" aria-label="Frame of your swing. Tap two points on the club shaft."></canvas>
+      <div class="row"><button id="cundo">Undo tap</button><button id="cprev" aria-label="Back one frame">&minus;1 frame</button><button id="cnextf" aria-label="Forward one frame">+1 frame</button><button id="cbri" aria-pressed="false">Brighten</button></div>
+      <div class="row"><button id="cnext" class="main">Next</button><button id="cskip">Can't see the club</button><button id="cstop">Cancel</button></div>
+    </div>
+    <dl class="nums" id="castn"></dl>
   </section>
   <section class="stack" id="meas" hidden>
     <h2>Swing positions</h2>

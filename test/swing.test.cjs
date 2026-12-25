@@ -49,3 +49,12 @@ test('a frozen first frame is not counted, and a clip cut at the start says so',
   assert.equal(m.cut, true); near(W.measure(f, m, o()).back, .6, .06, 'back');
   assert.equal(W.find(golfer(), A).cut, false);
 });
+test('wrist angle from two marks, in either order', () => {
+  const p = Array.from({ length: 33 }, () => [.5, .5, 1]); p[13] = [.7, .5, 1]; p[15] = [.5, .5, 1]; // forearm points left, level
+  const up = [[.5, .45], [.5, .2]], line = [[.45, .5], [.2, .5]], out = [[.5 - .1 / A, .4], [.5 - .3 / A, .2]];
+  near(W.hinge(p, 'right', A, ...up), 90, .01, 'square'); near(W.hinge(p, 'right', A, ...up.reverse()), 90, .01, 'reversed'); near(W.hinge(p, 'right', A, ...line), 0, .01, 'in line'); near(W.hinge(p, 'right', A, ...out), 45, .01, 'half');
+});
+test('casting moments run in order, and the last needs slow motion', () => {
+  const f = golfer(), m = W.find(f, A), s = W.castTimes(f, m, { hand: 'right', slow: 1, fps: 120 }), n = W.castTimes(f, m, { hand: 'right', slow: 1, fps: 30 });
+  assert.ok(s.top < s.level && s.level < s.late && s.late < m.impact); assert.equal(n.late, undefined);
+});

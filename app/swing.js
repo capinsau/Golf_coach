@@ -108,6 +108,22 @@
     out.wrongView = o.view === 'face' ? wide < 0.3 : wide > 0.5;
     return out;
   }
-  const api = { NAMES, span, find, measure, slowBy };
+  // Casting check: the moments to look at. Level is when the lead forearm first comes level with the ground on the way down.
+  // Late is 0.04 s before impact, only worth asking for in slow motion.
+  function castTimes(frames, m, o) {
+    const [e, w] = o.hand === 'right' ? [13, 15] : [14, 16];
+    const q = frames.find(q => q.p && q.t > m.top && q.t < m.impact && q.p[w][1] >= q.p[e][1]);
+    if (!q) return null;
+    const out = { top: m.top, level: q.t }, late = m.impact - 0.04 * o.slow;
+    if (o.fps * o.slow >= 100 && late > q.t) out.late = late;
+    return out;
+  }
+  // Wrist angle held, from two points [x, y] marked on the shaft: 0 = shaft in line with the forearm, 90 = square to it.
+  function hinge(p, hand, k, a, b) {
+    const [e, w] = hand === 'right' ? [13, 15] : [14, 16], far = q => Math.hypot((q[0] - p[w][0]) * k, q[1] - p[w][1]);
+    if (far(a) > far(b)) [a, b] = [b, a]; // from the grip outward, whichever was marked first
+    return bend(p[e], p[w], [p[w][0] + b[0] - a[0], p[w][1] + b[1] - a[1]], k);
+  }
+  const api = { castTimes, hinge, NAMES, span, find, measure, slowBy };
   if (typeof module !== 'undefined') module.exports = api; else root.Swing = api;
 })(globalThis);

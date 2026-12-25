@@ -16,6 +16,13 @@
       why: 'A bent lead arm lifts the club, which leads to thin strikes and lost distance.',
       drill: 'Glove under the arm', steps: ['Tuck a glove or headcover under your lead armpit.', 'Make waist-high to waist-high swings without letting it drop before the ball is gone.', 'Hit 10 soft shots this way.'],
       next: 'lead arm bend at impact under 35\u00b0' },
+    // Needs the shaft marked by hand: r.cast = {top, level, late}, the wrist angle held at each moment.
+    { id: 'cast', group: 'release', view: 'face', at: 'level', show: 'shaft', needs: r => r.cast && r.cast.level != null && (r.cast.level >= 80 || r.cast.top == null || r.cast.top - r.cast.level >= 15), over: r => (70 - r.cast.level) / 20, ok: r => r.cast.level >= 80,
+      title: 'You seem to be casting the club', good: 'You keep your wrist angle well into the downswing.',
+      see: r => `With your lead forearm level on the way down, about ${five(r.cast.level)}\u00b0 of wrist angle is left${r.cast.top != null ? `, from about ${five(r.cast.top)}\u00b0 at the top` : ''}. Aim for 80\u00b0 or more here.`,
+      why: 'Casting means the wrist angle opens too early. The club spends its speed before it reaches the ball, and the bottom of the swing moves back, which leads to weak, heavy or thin shots.',
+      drill: 'Pump and go', steps: ['Swing to the top, then bring your hands slowly down to hip height and stop.', 'Check that the club still points up, not out to the side.', 'Go back to the top and repeat three times, then swing through at half speed. Do 10 of these.'],
+      next: 'wrist angle of 80\u00b0 or more with your forearm level' },
     { id: 'head-back', group: 'head', view: 'face', at: 'top', show: 'head', setup: true, sure: r => r.head.sure, over: r => (-r.head.top - 3) / 2, ok: r => Math.abs(r.head.top) <= 2,
       title: 'Your head drifts back in the backswing', good: 'Your head stays steady in the backswing.',
       see: r => `Your head moves about ${one(r.head.top)} in away from the target by the top. Up to about 3 in is fine here.`,
@@ -91,6 +98,7 @@
     if (o.trust === 'poor') return { stop: 'tracking' };
     const mine = RULES.filter(q => !q.view || q.view === o.view), skip = { setup: false, hidden: [] }, use = [];
     for (const q of mine) {
+      if (q.needs && !q.needs(r)) continue;
       const x = q.over(r);
       if (Number.isNaN(x) || (q.group === 'turn' && r.shoulderTurn == null)) continue;
       if (q.setup && o.noSetup) { skip.setup = true; continue; }
