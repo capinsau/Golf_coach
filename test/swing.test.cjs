@@ -39,3 +39,8 @@ test('slowed playback keeps the ratio and corrects seconds', () => {
 test('two swings in one clip still give one swing in order', () => { const m = W.find(golfer({ practice: true }), A); assert.ok(m.setup < m.top && m.top < m.impact && m.impact < m.finish && m.impact - m.top < .4); near(m.impact % 4, 2.2, .04, 'impact'); });
 test('no swing gives nothing', () => assert.equal(W.find(golfer().slice(0, 100), A), null));
 test('positions out of order are refused', () => assert.equal(W.measure(golfer(), { setup: 2, top: 1, impact: 3 }, o()), null));
+test('3D turn does not need a square setup', () => {
+  const spin = a => { const c = Math.cos(a * Math.PI / 180), s = Math.sin(a * Math.PI / 180), w = Array.from({ length: 33 }, () => [0, 0, 0]); for (const [l, r, h] of [[11, 12, .2], [23, 24, .12]]) { w[l] = [h * c, 0, h * s]; w[r] = [-h * c, 0, -h * s]; } w[13] = [0, 0, 0]; w[15] = [-w[11][0], 0, -w[11][2]]; return w; };
+  const f = golfer().map(q => ({ ...q, w: spin(q.t < 1.5 ? 20 : -60) })), r = W.measure(f, W.find(f, A), o());
+  near(r.shoulderTurn, 80, .01, 'shoulders'); near(r.hipTurn, 80, .01, 'hips'); near(r.arm.top, 0, .01, 'arm');
+});

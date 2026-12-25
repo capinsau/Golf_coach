@@ -1,4 +1,5 @@
-// Pure functions over tracked frames. A frame is {t, p}: t in seconds, p = 33 points [x, y, visibility] or null.
+// Pure functions over tracked frames. A frame is {t, p}: t in seconds, p = 33 points [x, y, visibility] or null,
+// w = the same points in 3D as [x, y, z] metres, when the tracker gives them.
 (function (root) {
   const SEEN = 0.5, HZ = [24, 25, 30, 50, 60, 100, 120, 240];
 

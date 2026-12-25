@@ -1,4 +1,4 @@
-// Finds the key positions in a tracked swing and measures them. Pure functions; frames are {t, p} as in tracking.js.
+// Finds the key positions in a tracked swing and measures them. Pure functions; frames are {t, p, w} as in tracking.js.
 (function (root) {
   const T = typeof module !== 'undefined' ? require('./tracking.js') : root.Tracking;
   const NAMES = ['setup', 'top', 'impact', 'finish'];
@@ -38,15 +38,24 @@
   }
 
   // Middle value of the frames around t, to calm single-frame jitter.
-  function around(frames, t) {
+  function around(frames, t, key = 'p') {
     const i = frames.reduce((b, q, k) => Math.abs(q.t - t) < Math.abs(frames[b].t - t) ? k : b, 0);
-    const s = [i - 1, i, i + 1].map(k => frames[k]).filter(q => q && q.p && Math.abs(q.t - t) < 0.15).map(q => q.p);
+    const s = [i - 1, i, i + 1].map(k => frames[k]).filter(q => q && q[key] && Math.abs(q.t - t) < 0.15).map(q => q[key]);
     return s.length ? s[0].map((_, j) => [0, 1, 2].map(k => median(s.map(p => p[j][k])))) : null;
   }
   const deg = r => r * 180 / Math.PI;
   function bend(a, b, c, k) { // 0 = straight
     const u = [(a[0] - b[0]) * k, a[1] - b[1]], w = [(c[0] - b[0]) * k, c[1] - b[1]];
     return 180 - deg(Math.acos(Math.max(-1, Math.min(1, (u[0] * w[0] + u[1] * w[1]) / (Math.hypot(...u) * Math.hypot(...w) || 1)))));
+  }
+  // The tracker also estimates each joint in 3D (w, in metres). Rough, but it does not assume the golfer stood square to the camera.
+  function bend3(a, b, c) {
+    const u = a.map((x, i) => x - b[i]), w = c.map((x, i) => x - b[i]);
+    return 180 - deg(Math.acos(Math.max(-1, Math.min(1, u.reduce((s, x, i) => s + x * w[i], 0) / (Math.hypot(...u) * Math.hypot(...w) || 1)))));
+  }
+  function turn3(p, q, l, r) { // how far the line between two joints turned, seen from above
+    const yaw = w => deg(Math.atan2(w[l][2] - w[r][2], w[l][0] - w[r][0])), d = Math.abs(yaw(q) - yaw(p));
+    return d > 180 ? 360 - d : d;
   }
   // Standing height in picture units, from the longest clear view of shin, thigh and trunk (77.9% of height, ankle to shoulder).
   function stature(frames, k) {
@@ -65,15 +74,17 @@
     const seen = (ps, ids) => ps.every(p => ids.every(i => p[i][2] >= T.SEEN));
     const dx = (p, a, b) => (mid(p[a], p[b])[0] - mid(S[a], S[b])[0]) * k * inch * way;
     const out = { back: (m.top - m.setup) / o.slow, down: (m.impact - m.top) / o.slow, ratio: (m.top - m.setup) / (m.impact - m.top) };
+    const [S3, U3, I3] = [m.setup, m.top, m.impact].map(t => around(frames, t, 'w')), deep = S3 && U3 && I3;
+    if (deep) Object.assign(out, { shoulderTurn: turn3(S3, U3, 11, 12), hipTurn: turn3(S3, U3, 23, 24) });
     if (o.view === 'face') {
       const [a, b, c] = right ? [11, 13, 15] : [12, 14, 16];
       const turn = (l, r) => { const g = p => (p[l][0] - p[r][0]); return deg(Math.acos(Math.max(-1, Math.min(1, g(U) / g(S))))); };
       Object.assign(out, {
         head: { top: dx(U, 7, 8), impact: dx(I, 7, 8), sure: true },
         hips: { top: dx(U, 23, 24), impact: dx(I, 23, 24), sure: seen([S, U, I], [23, 24]) },
-        arm: { top: bend(U[a], U[b], U[c], k), impact: bend(I[a], I[b], I[c], k), sure: seen([U, I], [a, b, c]) },
-        shoulderTurn: turn(11, 12), hipTurn: turn(23, 24)
+        arm: { top: deep ? bend3(U3[a], U3[b], U3[c]) : bend(U[a], U[b], U[c], k), impact: deep ? bend3(I3[a], I3[b], I3[c]) : bend(I[a], I[b], I[c], k), sure: seen([U, I], [a, b, c]) }
       });
+      if (!deep) Object.assign(out, { shoulderTurn: turn(11, 12), hipTurn: turn(23, 24) });
       const hs = T.hands(S), mt = T.hands(around(frames, m.setup + (m.top - m.setup) * 0.5) || U);
       out.flipped = hs && mt ? (mt[0] - hs[0]) * way > 0.02 : false;
     } else {

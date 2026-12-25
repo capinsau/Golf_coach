@@ -202,9 +202,9 @@ async function scan(k) {
     if (t <= last) continue; last = t;
     x.drawImage(v, 0, 0, pic.width, pic.height);
     k.clock = Math.max(k.clock + 1, base + Math.round((t - state.from) * 1000));
-    const t0 = performance.now(), lm = k.pose.detectForVideo(pic, k.clock).landmarks[0];
+    const t0 = performance.now(), res = k.pose.detectForVideo(pic, k.clock), lm = res.landmarks[0], w3 = res.worldLandmarks?.[0];
     if (frames.length >= 3) spent += performance.now() - t0; // the first few include warm-up
-    frames.push({ t, p: lm ? lm.map(q => [q.x, q.y, q.visibility ?? 0]) : null });
+    frames.push({ t, p: lm ? lm.map(q => [q.x, q.y, q.visibility ?? 0]) : null, w: w3 ? w3.map(q => [q.x, q.y, q.z]) : null });
     if (k.delegate === 'GPU' && frames.length === 12 && (!frames.some(f => f.p) || spent / 9 > 250)) return false; // graphics chip returns nothing, or is slower than the processor
     show(t); busy(`Tracking frame ${i + 1} of ${n}`, (i + 1) / n);
   }
@@ -276,15 +276,14 @@ function rows(r) {
     const arm = x => x < 8 ? 'close to straight' : `bent about ${five(x)}\u00b0`;
     out.push(['Head movement', inches(r.head.top), `At the top: ${shift(r.head.top, ...tgt)}. At impact: ${shift(r.head.impact, ...tgt)}.`, true],
       ['Hip sway', inches(r.hips.top), `At the top: ${shift(r.hips.top, ...tgt)}. At impact: ${shift(r.hips.impact, ...tgt)}.`, r.hips.sure],
-      ['Lead arm bend', `${five(r.arm.top)}\u00b0`, `At the top: ${arm(r.arm.top)}. At impact: ${arm(r.arm.impact)}.`, r.arm.sure],
-      ['Shoulder turn', `about ${five(r.shoulderTurn)}\u00b0`, 'At the top. A rough estimate from one camera.', true],
-      ['Hip turn', `about ${five(r.hipTurn)}\u00b0`, 'At the top. A rough estimate from one camera.', true]);
+      ['Lead arm bend', `${five(r.arm.top)}\u00b0`, `At the top: ${arm(r.arm.top)}. At impact: ${arm(r.arm.impact)}.`, r.arm.sure]);
   } else {
     const c = r.spine.impact - r.spine.setup;
     out.push(['Spine angle at setup', d(r.spine.setup), 'Forward tilt from upright', r.spine.sure],
       ['Posture change', d(Math.abs(c)), `From setup to impact: ${Math.abs(c) < 2 ? 'almost none' : c < 0 ? 'you stood up' : 'you bent over more'}. Tilt was ${d(r.spine.top)} at the top and ${d(r.spine.impact)} at impact.`, r.spine.sure],
       ['Hips toward the ball', inches(r.toBall.impact), `At the top: ${shift(r.toBall.top, 'toward the ball', 'away from it')}. At impact: ${shift(r.toBall.impact, 'toward the ball', 'away from it')}.`, r.toBall.sure]);
   }
+  if (r.shoulderTurn != null) for (const [n, x] of [['Shoulder turn', r.shoulderTurn], ['Hip turn', r.hipTurn]]) out.push([n, `about ${five(x)}\u00b0`, 'From setup to the top. Rough: could be 15\u00b0 out either way.', true]);
   return out;
 }
 function showNumbers() {
