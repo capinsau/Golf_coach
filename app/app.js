@@ -4,7 +4,7 @@ import { FilesetResolver, PoseLandmarker } from './lib/vision_bundle.js';
 const send = globalThis.fetch.bind(globalThis);
 globalThis.fetch = (u, o) => /odml\.pa\.googleapis\.com/.test(u?.url ?? u) ? Promise.resolve(new Response('')) : send(u, o);
 
-const T = globalThis.Tracking, S = globalThis.Swing, C = globalThis.Coach, $ = id => document.getElementById(id);
+const T = globalThis.Tracking, S = globalThis.Swing, C = globalThis.Coach, H = globalThis.History, $ = id => document.getElementById(id);
 const v = $('v'), c = $('c'), g = c.getContext('2d');
 const MAX_FRAMES = 700;
 const RED = '#ff5a4f', BLUE = '#3fc6ff', LIME = '#d9f25c';
@@ -152,11 +152,11 @@ const fail = m => { $('err').textContent = m || ''; $('err').hidden = !m; };
 const range = () => $('range').textContent = `Tracking ${secs(state.from)} to ${secs(state.to)}`;
 $('file').onchange = async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file || state.busy) return;
-  const load = ++state.load; fail(); v.pause();
+  const load = ++state.load; fail(); v.pause(); state.savedId = null; $('knote').value = ''; $('kday').value = dayOf(file.lastModified);
   if (state.url) URL.revokeObjectURL(state.url);
   $('marks').textContent = '';
   Object.assign(state, { frames: [], marks: null, url: URL.createObjectURL(file), shown: 0 });
-  for (const id of ['play', 'rep', 'meas', 'coach', 'cast', 'trim', 'box']) $(id).hidden = true;
+  for (const id of ['play', 'rep', 'meas', 'coach', 'cast', 'keep', 'trim', 'box']) $(id).hidden = true;
   $('guide').hidden = false; draw();
   try {
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; v.src = state.url; v.load(); setTimeout(no, 20000); });
@@ -216,7 +216,7 @@ async function scan(k) {
 }
 $('go').onclick = async () => {
   if (state.busy) return;
-  fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = $('coach').hidden = $('cast').hidden = true; state.cast = null; $('marks').textContent = ''; setBusy(true); busy('Loading the tracker', 0);
+  fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = $('coach').hidden = $('cast').hidden = $('keep').hidden = true; state.cast = null; state.savedId = null; $('marks').textContent = ''; setBusy(true); busy('Loading the tracker', 0);
   let part = 'load';
   try {
     let k; try { k = await getKit(set.model, 'GPU'); } catch (e) { if (e.message === 'download') throw e; k = await getKit(set.model, 'CPU'); }
@@ -360,7 +360,7 @@ function showNumbers() {
   $('slow').value = state.slow;
   const r = ready ? S.measure(state.frames, state.marks, { view: set.view, hand: set.hand, aspect: aspect(), height: set.height, slow: state.slow }) : null;
   if (r && state.cast?.done) r.cast = state.cast.done;
-  state.result = r; showCoach(r, ready); showCast();
+  state.result = r; showCoach(r, ready); showCast(); showKeep();
   $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure]) => `<div><dt>${n}</dt><dd class="big">${big}</dd><dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd></div>`).join('') : '';
   const w = !ready ? 'Set setup, top and impact to see your numbers.' : !r ? 'These positions need to run in order, setup, then top, then impact, on frames with a skeleton.'
     : r.wrongView ? `This looks like a ${set.view === 'face' ? 'down-the-line' : 'face-on'} video. Change the camera angle below, or these numbers will be wrong.`
@@ -437,5 +437,130 @@ function castOn(skip) {
   k.now = null; k.done = Object.fromEntries(k.list.map(x => [x, k.steps[x].angle ?? null])); showNumbers(); $('cast').scrollIntoView({ block: 'start' });
 }
 $('cnext').onclick = () => castOn(false); $('cskip').onclick = () => castOn(true);
+
+// ---- Saved swings, kept in this browser only
+function dayOf(ms) { const d = new Date(ms > 1e12 && ms <= Date.now() ? ms : Date.now()), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; }
+const nice = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+const label = s => nice(s.day) + (s.note ? `, ${s.note}` : '');
+const store = {
+  db: null,
+  open() { return this.db ||= new Promise((ok, no) => { const r = indexedDB.open('golf-swings', 1); r.onupgradeneeded = () => r.result.createObjectStore('swings', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = r.onblocked = () => no(r.error); }); },
+  async run(mode, fn) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction('swings', mode), q = fn(t.objectStore('swings')); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); },
+  all() { return this.run('readonly', s => s.getAll()); },
+  put(list) { return this.run('readwrite', s => { list.forEach(x => s.put(x)); }); },
+  del(id) { return this.run('readwrite', s => { s.delete(id); }); }
+};
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+let swings = [], hv = 'face', hp = 'top', canStore = true;
+function showKeep() {
+  const r = state.result; $('keep').hidden = !canStore || !r || r.wrongView || r.flipped; if ($('keep').hidden) return;
+  $('kgo').textContent = state.savedId ? 'Update saved swing' : 'Save swing'; if (!state.savedId) $('kmsg').textContent = '';
+}
+$('kgo').onclick = async () => {
+  if (state.busy || !state.result) return;
+  const view = set.view, noSetup = state.unsure.includes('setup') && !state.touched.has('setup'), pics = {}, load = state.load, marks = { ...state.marks }, r = state.result, p = state.advice?.picks?.[0];
+  v.pause(); state.busy = true; $('kgo').disabled = true; $('kmsg').textContent = 'Saving';
+  try {
+    for (const n of H.PICS) {
+      const t = await reach(marks[n]); if (t == null) continue;
+      const k = 480 / Math.max(v.videoWidth, v.videoHeight) * 1.35, x = el('canvas'); x.width = Math.round(v.videoWidth * k); x.height = Math.round(v.videoHeight * k);
+      const q = x.getContext('2d'); q.drawImage(v, 0, 0, x.width, x.height); paint(q, x.width, x.height, t, { body: true }); pics[n] = x.toDataURL('image/jpeg', 0.72);
+    }
+    if (load !== state.load) return;
+    const id = state.savedId || `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const s = H.clean({ id, day: $('kday').value || dayOf(), saved: swings.find(q => q.id === id)?.saved || Date.now(), view, hand: set.hand, note: $('knote').value.trim(), focus: p?.title || '', nums: H.numbers(r, view, noSetup), pics });
+    await store.put([s]); navigator.storage?.persist?.().catch(() => {});
+    state.savedId = id; hv = view; $('kmsg').textContent = 'Saved. It is in Your swings below.'; await loadSwings();
+  } catch (e) { console.error(e); $('kmsg').textContent = e?.name === 'QuotaExceededError' ? 'There is no room left. Delete some saved swings and try again.' : 'That did not save. Please try again.'; }
+  finally { state.busy = false; $('kgo').disabled = false; if (load === state.load) { showKeep(); v.currentTime = Math.min(v.duration, state.marks[state.pick] + 0.4 / state.fps); } }
+};
+async function loadSwings() {
+  try { swings = H.order((await store.all()).map(H.clean).filter(Boolean)); } catch (e) { console.error(e); canStore = false; showKeep(); }
+  if (swings.length && !swings.some(s => s.view === hv)) hv = swings.at(-1).view;
+  showHistory();
+}
+function options(sel, list, want) { sel.replaceChildren(...list.map(s => { const o = el('option', label(s)); o.value = s.id; return o; })); sel.value = want; }
+function showHistory() {
+  $('hbody').hidden = !swings.length; $('bout').disabled = !swings.length;
+  $('hempty').textContent = !canStore ? 'This browser is not letting the page keep anything, so swings cannot be saved here. Private browsing often causes this.' : swings.length ? '' : 'Nothing saved yet. Track a swing, then save it to compare it with the next one.'; $('hempty').hidden = !$('hempty').textContent;
+  if (!swings.length) return;
+  $('hview').innerHTML = seg('hv', [['face', 'Face-on'], ['dtl', 'Down the line']], hv); $('cpos').innerHTML = seg('hp', H.PICS.map(p => [p, LABEL[p]]), hp);
+  const mine = swings.filter(s => s.view === hv), a = $('ca').value, b = $('cb').value, has = id => mine.some(s => s.id === id);
+  $('cmp').hidden = mine.length < 2; $('tr').hidden = !mine.length;
+  if (mine.length > 1) { const nb = has(b) && b !== state.oldLast ? b : mine.at(-1).id; options($('cb'), mine, nb); options($('ca'), mine, has(a) && a !== nb ? a : mine.filter(s => s.id !== nb).at(-1).id); showCompare(); }
+  state.oldLast = mine.at(-1)?.id;
+  const ms = H.forView(hv), tm = $('tm').value; $('tm').replaceChildren(...ms.map(m => { const o = el('option', m.name); o.value = m.id; return o; })); $('tm').value = ms.some(m => m.id === tm) ? tm : ms[0].id; showTrend();
+  $('list').replaceChildren(...[...swings].reverse().map(s => {
+    const li = el('li'), im = s.pics.top ? el('img') : el('span'), tx = el('div'), del = el('button', 'Delete'); if (s.pics.top) { im.src = s.pics.top; im.alt = ''; }
+    tx.append(el('strong', label(s)), el('small', (s.view === 'face' ? 'Face-on' : 'Down the line') + (s.focus ? `. ${s.focus}` : '')));
+    del.setAttribute('aria-label', `Delete swing from ${label(s)}`);
+    del.onclick = async () => {
+      if (del.dataset.sure) { try { await store.del(s.id); if (state.savedId === s.id) { state.savedId = null; showKeep(); } await loadSwings(); } catch { del.textContent = 'Not deleted'; } return; }
+      del.dataset.sure = 1; del.textContent = 'Tap to confirm'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Delete'; }, 4000);
+    };
+    li.append(im, tx, del); return li;
+  }));
+}
+const SAY = { better: 'Better', worse: 'Worse', same: 'About the same', fine: 'Fine in both', none: 'No comparison' };
+function showCompare() {
+  const two = ['ca', 'cb'].map(i => swings.find(s => s.id === $(i).value)); if (two.some(s => !s)) return;
+  $('cpics').replaceChildren(...two.map(s => { const f = el('figure'); if (s.pics[hp]) { const i = el('img'); i.src = s.pics[hp]; i.alt = `${LABEL[hp]}, ${label(s)}`; f.append(i); } f.append(el('figcaption', s.pics[hp] ? label(s) : `${label(s)}. No picture.`)); return f; }));
+  $('cmpt').tBodies[0].replaceChildren(...H.forView(hv).map(m => {
+    const [a, b] = two.map(s => s.nums[m.id]), c = H.change(m, a, b), tr = el('tr'), th = el('th', m.name); th.scope = 'row';
+    tr.append(th, el('td', a == null ? 'Not measured' : m.show(a)), el('td', b == null ? 'Not measured' : m.show(b)), el('td', SAY[c], c)); return a == null && b == null ? null : tr;
+  }).filter(Boolean));
+}
+function showTrend() {
+  const m = H.METRICS.find(q => q.id === $('tm').value), pts = swings.filter(s => s.view === hv && s.nums[m.id] != null).map(s => ({ s, x: s.nums[m.id] }));
+  $('trh').textContent = m.name; $('trt').tBodies[0].replaceChildren(...pts.map(({ s, x }) => { const tr = el('tr'); tr.append(el('td', nice(s.day)), el('td', s.note), el('td', m.show(x))); return tr; }));
+  const first = pts[0], last = pts.at(-1), c = pts.length > 1 && H.change(m, first.x, last.x);
+  $('trs').textContent = !pts.length ? (m.id === 'cast' ? 'No values yet. Run the casting check on a swing before you save it.' : 'No values yet for this one.') : pts.length === 1 ? `One value so far: ${m.show(first.x)}. Aim for ${m.aim}. Save another swing to see a trend.`
+    : `${m.show(first.x)} on the first swing, ${m.show(last.x)} on the latest. ${{ better: 'That is closer to your target.', worse: 'That is further from your target.', same: 'No clear change yet.', fine: 'Both are on target.' }[c]} Aim for ${m.aim}.`;
+  $('chart').hidden = pts.length < 2; $('tip').hidden = true; if (pts.length > 1) plot(m, pts);
+}
+function plot(m, pts) {
+  const svg = $('ts'), W = svg.clientWidth || 340, h = 220, L = 46, R = 14, Tp = 14, B = 30, xs = pts.map(p => p.x), lim = m.goal.filter(g => g != null);
+  let lo = Math.min(...xs, ...lim), hi = Math.max(...xs, ...lim); const pad = (hi - lo || 1) * 0.12; lo -= pad; hi += pad; if (Math.min(...xs, ...lim) >= 0) lo = Math.max(0, lo);
+  const raw = (hi - lo) / 3, p10 = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].map(q => q * p10).find(q => q >= raw * 0.8), X = i => L + 8 + (W - L - R - 16) * i / (pts.length - 1), Y = x => Tp + (h - Tp - B) * (hi - x) / (hi - lo);
+  const ticks = []; for (let q = Math.ceil(lo / st) * st; q <= hi + 1e-9; q += st) ticks.push(Math.abs(q) < 1e-9 ? 0 : q);
+  const y1 = Y(Math.min(hi, m.goal[1] ?? hi)), y2 = Y(Math.max(lo, m.goal[0] ?? lo)), unit = /\u00b0/.test(m.show(1)) ? '\u00b0' : '';
+  svg.setAttribute('viewBox', `0 0 ${W} ${h}`); svg.setAttribute('aria-label', `${m.name} over ${pts.length} swings. ${$('trs').textContent}`);
+  const low = y1 - Tp > h - B - y2; // put the band's name where it has room inside the band
+  svg.innerHTML = `<rect x="${L}" y="${y1}" width="${W - L - R}" height="${Math.max(0, y2 - y1)}" fill="var(--key)" opacity=".13"/>`
+    + ticks.map(q => `<path d="M${L} ${Y(q)}H${W - R}" stroke="var(--line)"/><text x="${L - 8}" y="${Y(q) + 5}" text-anchor="end" font-size="14" fill="var(--soft)">${+q.toFixed(2)}${unit}</text>`).join('')
+    + `<text x="${W - R - 6}" y="${low ? y2 - 7 : y1 + 17}" text-anchor="end" font-size="14" fill="var(--soft)">Target</text>`
+    + `<path d="M${pts.map((p, i) => `${X(i)} ${Y(p.x)}`).join('L')}" fill="none" stroke="var(--key)" stroke-width="2" stroke-linejoin="round"/>`
+    + pts.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p.x)}" r="5" fill="var(--key)" stroke="var(--bg)" stroke-width="2"/>`).join('')
+    + `<text x="${L}" y="${h - 6}" font-size="14" fill="var(--soft)">${nice(pts[0].s.day)}</text><text x="${W - R}" y="${h - 6}" text-anchor="end" font-size="14" fill="var(--soft)">${nice(pts.at(-1).s.day)}</text>`;
+  svg.onpointermove = svg.onpointerdown = e => {
+    const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(pts.length - 1, Math.round((e.clientX - r.left - L - 8) / (W - L - R - 16) * (pts.length - 1)))), t = $('tip');
+    t.replaceChildren(el('strong', m.show(pts[i].x)), el('div', label(pts[i].s))); t.hidden = false; const w = t.offsetWidth, hh = t.offsetHeight; t.style.left = Math.max(0, Math.min(W - w, X(i) - w / 2)) + 'px'; t.style.top = (Y(pts[i].x) - hh - 12 < 0 ? Y(pts[i].x) + 12 : Y(pts[i].x) - hh - 12) + 'px';
+  };
+  svg.onpointerleave = () => $('tip').hidden = true;
+}
+$('hview').onchange = e => { hv = e.target.value; showHistory(); $('hv-' + hv).focus({ preventScroll: true }); };
+$('cpos').onchange = e => { hp = e.target.value; showCompare(); };
+$('ca').onchange = $('cb').onchange = showCompare; $('tm').onchange = showTrend;
+let chartW = 0; const chartRO = new ResizeObserver(() => { const w = $('chart').clientWidth; if (w && w !== chartW) { chartW = w; if (swings.length) showTrend(); } }); chartRO.observe($('chart'));
+const inFrame = () => { try { return self !== top; } catch { return true; } };
+const saver = globalThis.claude?.use ? globalThis.claude.use('downloads').catch(() => null) : Promise.resolve(null);
+$('bout').onclick = async () => {
+  const data = H.pack(swings), filename = `golf-swings-${dayOf()}.json`, say = t => $('bmsg2').textContent = t;
+  try {
+    const d = await Promise.race([saver, wait(4000).then(() => null)]);
+    if (d) { await d.save({ filename, data }); return say('Backup file saved. Keep it somewhere other than this phone.'); }
+    if (globalThis.claude || inFrame()) return say('Files cannot be saved from here. Open this page in your phone\'s browser, signed in to Claude, and try again.');
+    const a = el('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say('Backup file saved. Keep it somewhere other than this phone.');
+  } catch (e) { say(e?.code === 'declined' ? 'Backup not saved.' : e?.code === 'rate_limited' ? 'Please wait a moment, then try again.' : 'This app cannot save files. Open the page in your phone\'s browser, or on a computer, and try again.'); }
+};
+$('bin').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; const say = t => $('bmsg2').textContent = t;
+  try {
+    const list = H.unpack(await f.text()); if (!list) return say('That is not a backup from this app.'); if (!list.length) return say('That backup has no swings in it.');
+    const fresh = list.filter(s => !swings.some(q => q.id === s.id)); await store.put(fresh); await loadSwings();
+    say(`${fresh.length} ${fresh.length === 1 ? 'swing' : 'swings'} added${list.length > fresh.length ? `, ${list.length - fresh.length} already here` : ''}.`);
+  } catch { say('That backup could not be restored.'); }
+};
+loadSwings();
 guide();
 globalThis.swing = state;
