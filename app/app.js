@@ -4,7 +4,7 @@ import { FilesetResolver, PoseLandmarker } from './lib/vision_bundle.js';
 const send = globalThis.fetch.bind(globalThis);
 globalThis.fetch = (u, o) => /odml\.pa\.googleapis\.com/.test(u?.url ?? u) ? Promise.resolve(new Response('')) : send(u, o);
 
-const T = globalThis.Tracking, S = globalThis.Swing, C = globalThis.Coach, H = globalThis.History, F = globalThis.Figure, $ = id => document.getElementById(id);
+const T = globalThis.Tracking, S = globalThis.Swing, C = globalThis.Coach, H = globalThis.History, F = globalThis.Figure, P = globalThis.Compare, $ = id => document.getElementById(id);
 const v = $('v'), c = $('c'), g = c.getContext('2d');
 const MAX_FRAMES = 700;
 const RED = '#ff5a4f', BLUE = '#3fc6ff', LIME = '#d9f25c';
@@ -90,9 +90,9 @@ $('fig').onpointermove = e => {
 $('fig').onpointerup = $('fig').onpointercancel = () => view3.drag = null;
 $('fig').onkeydown = e => { const s = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (s) { e.preventDefault(); e.stopPropagation(); view3.yaw += s * 0.15; draw3(); } };
 function draw() { g.clearRect(0, 0, c.width, c.height); paint(g, c.width, c.height, state.shown, state); if (state.tour?.show) mark(g, c.width, c.height, state.tour.show, state.shown); draw3(); }
-// opt: {body, path}
+// opt: {body, path}, plus {frames, hand} for a swing other than the open one
 function paint(g, W, H, now, opt) {
-  const u = Math.max(2, Math.min(W, H) / 130), f = state.frames;
+  const u = Math.max(2, Math.min(W, H) / 130), f = opt.frames || state.frames;
   if (opt.path && f.length && !(opt === state && state.tour?.show)) {
     g.lineWidth = u * 0.9; g.strokeStyle = LIME; g.lineJoin = g.lineCap = 'round'; g.setLineDash([]); g.beginPath();
     let pen = false;
@@ -114,7 +114,7 @@ function paint(g, W, H, now, opt) {
     g.lineWidth = u * 1.3; g.strokeStyle = col; g.stroke();
   };
   LINES.forEach(([a, b]) => line(a, b, '#fff'));
-  const right = set.hand === 'right', L = right ? RED : BLUE, R = right ? BLUE : RED; // lead arm is the left one for right-handers
+  const right = (opt.hand || set.hand) === 'right', L = right ? RED : BLUE, R = right ? BLUE : RED; // lead arm is the left one for right-handers
   line(12, 14, R); line(14, 16, R); line(11, 13, L); line(13, 15, L);
   g.setLineDash([]);
   g.beginPath(); g.arc((p[7][0] + p[8][0]) / 2 * W, (p[7][1] + p[8][1]) / 2 * H, u * 5, 0, 7);
@@ -187,7 +187,7 @@ function useSettings(s) {
 }
 // kept: { swing, track } when reopening a saved swing, so it does not need tracking again.
 async function openVideo(file, kept) {
-  const load = ++state.load; endTour(); fail(); v.pause(); state.savedId = null; state.cast = null; state.file = file; $('kvid').checked = false; $('knote').value = kept?.swing.note || ''; $('kday').value = kept?.swing.day || dayOf(file.lastModified);
+  const load = ++state.load; endTour(); sPause(); fail(); v.pause(); state.savedId = null; state.cast = null; state.file = file; $('kvid').checked = false; $('knote').value = kept?.swing.note || ''; $('kday').value = kept?.swing.day || dayOf(file.lastModified);
   if (kept) { state.mine ||= { ...set }; const { view, hand, height } = kept.track; useSettings({ view, hand, height }); } else if (state.mine) { useSettings(state.mine); state.mine = null; }
   if (state.url) URL.revokeObjectURL(state.url);
   $('marks').textContent = '';
@@ -593,6 +593,7 @@ async function keepVideo(id) {
   } catch (e) { console.error(e); return `Your pictures and numbers are saved, but the video is not. ${e?.name === 'QuotaExceededError' ? 'There is not enough room for it.' : 'This browser would not keep it.'}`; }
 }
 async function loadSwings() {
+  sClose();
   try { swings = H.order((await store.all()).map(H.clean).filter(Boolean)); videos = new Set(await store.videoIds()); } catch (e) { console.error(e); canStore = false; state.otherTab = e?.name === 'OtherTab'; showKeep(); }
   if (swings.length && !swings.some(s => s.view === hv)) hv = swings.at(-1).view;
   showHistory();
@@ -656,6 +657,9 @@ function showCompare() {
     const [a, b] = two.map(s => s.nums[m.id]), c = H.change(m, a, b), tr = el('tr'), th = el('th', m.name); th.scope = 'row';
     tr.append(th, el('td', a == null ? 'Not measured' : m.show(a)), el('td', b == null ? 'Not measured' : m.show(b)), el('td', SAY[c], c)); return a == null && b == null ? null : tr;
   }).filter(Boolean));
+  const none = two.filter(s => !videos.has(s.id)); $('splay').hidden = none.length > 0;
+  $('swhy').textContent = none.length ? `To play these side by side, both need their video. Not kept for: ${[...new Set(none.map(label))].join('; ')}. Track that swing again from your gallery and save it with "Keep the video too" ticked.` : '';
+  if (both.key && both.key !== two.map(s => s.id).join()) none.length ? sClose() : sOpen();
 }
 function showTrend() {
   const m = H.METRICS.find(q => q.id === $('tm').value), pts = swings.filter(s => s.view === hv && s.nums[m.id] != null).map(s => ({ s, x: s.nums[m.id] }));
@@ -686,8 +690,101 @@ function plot(m, pts) {
   svg.onpointerleave = () => $('tip').hidden = true;
 }
 $('hview').onchange = e => { hv = e.target.value; showHistory(); $('hv-' + hv).focus({ preventScroll: true }); };
-$('cpos').onchange = e => { hp = e.target.value; showCompare(); };
+$('cpos').onchange = e => { hp = e.target.value; showCompare(); if (both.line) sJump(hp); };
 $('ca').onchange = $('cb').onchange = showCompare; $('tm').onchange = showTrend;
+// ---- Two saved swings playing together
+const both = { key: null, load: 0, sides: [], line: null, u: 0, on: false, mode: 'steps', speed: 0.25, skel: true, over: false, yaw: 0, pitch: 0 };
+const sEl = [...document.querySelectorAll('#sboxes figure')].map(f => ({ box: f.querySelector('.sbox'), in: f.querySelector('.sbox>div'), v: f.querySelector('video'), c: f.querySelector('canvas'), cap: f.querySelector('figcaption') }));
+$('sspeed').innerHTML = seg('ssp', [['0.5', '\u00bd'], ['0.25', '\u00bc'], ['0.125', '\u215b']], '0.25'); $('smode').innerHTML = seg('smd', [['steps', 'Every position'], ['impact', 'Impact only']], 'steps');
+function sPause() { if (!both.on) return; both.on = false; $('spp').textContent = 'Play'; sEl.forEach(e => e.v.pause()); sSeek(); }
+function sClose() {
+  both.load++; both.on = false; both.key = both.line = null; $('spp').textContent = 'Play'; $('sbs').hidden = true; $('sgo').hidden = $('cpics').hidden = false; $('splay').disabled = false; $('splay').textContent = 'Play side by side';
+  for (const s of both.sides) URL.revokeObjectURL(s.url); both.sides = []; for (const e of sEl) if (e.v.src) { e.v.pause(); e.v.removeAttribute('src'); e.v.load(); }
+}
+async function sOpen() {
+  if (state.busy) return; const two = ['ca', 'cb'].map(i => swings.find(s => s.id === $(i).value)); sClose(); const load = both.load;
+  both.key = two.map(s => s.id).join(); $('splay').disabled = true; $('splay').textContent = 'Opening'; v.pause();
+  try {
+    const kept = await Promise.all(two.map(s => store.video(s.id))); if (load !== both.load) return; if (kept.some(k => !k?.track?.marks)) throw new Error('missing');
+    both.sides = kept.map((k, i) => ({ ...k.track, url: URL.createObjectURL(k.file), swing: two[i], shown: k.track.marks.setup }));
+    // Playing for a moment makes phones load the picture.
+    await Promise.all(sEl.map((e, i) => new Promise((ok, no) => { e.v.onloadeddata = ok; e.v.onerror = no; e.v.src = both.sides[i].url; e.v.load(); setTimeout(no, 20000); }).then(() => e.v.play()).catch(x => { if (!e.v.videoWidth) throw x; }).then(() => e.v.pause())));
+    if (load !== both.load) return;
+  } catch (e) { if (load !== both.load) return; console.error(e); sClose(); $('swhy').textContent = 'Those videos could not be opened together. Try again, or play them one at a time from the list below.'; return; }
+  both.sides.forEach((s, i) => {
+    s.ratio = sEl[i].v.videoWidth / sEl[i].v.videoHeight; s.pose = T.poseAt(s.frames, s.marks.setup, 1) || s.frames.find(f => f.p).p; sEl[i].cap.textContent = label(s.swing);
+    s.model = F.build(s.frames, { aspect: s.ratio, slow: s.slow || 1, setup: s.marks.setup, view: s.view });
+  });
+  const [a, b] = both.sides, can = a.model && b.model && a.hand === b.hand && a.view === b.view; if (can) a.model = F.onto(a.model, b.model);
+  $('s3d').hidden = !can; if (!can) both.over = false; both.yaw = both.pitch = 0;
+  $('sgo').hidden = $('cpics').hidden = true; $('sbs').hidden = false; $('sover').hidden = !both.over; $('s3d').setAttribute('aria-pressed', both.over); sLine(); sFit(); sJump(hp);
+}
+function sLine() {
+  const [a, b] = both.sides, l = both.line = P.line({ ...a, slow: a.slow || 1 }, { ...b, slow: b.slow || 1 }, both.mode);
+  $('smarks').innerHTML = both.mode === 'impact' ? mk('impact') : H.PICS.map(mk).join(''); function mk(n) { return `<i style="left:${100 * (l.when(n) - l.start) / (l.end - l.start)}%"></i>`; }
+  $('snote2').textContent = both.mode === 'impact' ? 'Both play at their true speed and meet at impact, so you can see who is quicker.' : l.late ? 'One clip starts mid-swing, so these line up from the top onwards.' : 'One is stretched to match the other, so setup, top, impact and finish happen together.';
+}
+function sFit() {
+  if (!both.line) return; const W = sEl[0].box.clientWidth, Hh = sEl[0].box.clientHeight, d = Math.min(devicePixelRatio || 1, 2); if (!W) return;
+  P.frame(both.sides.map(s => ({ p: s.pose, ratio: s.ratio })), W, Hh).forEach((r, i) => { for (const k in r) sEl[i].in.style[k] = r[k] + 'px'; sEl[i].c.width = Math.round(r.width * d); sEl[i].c.height = Math.round(r.height * d); });
+  $('sfig').width = Math.round($('sfig').clientWidth * d); $('sfig').height = Math.round($('sfig').clientHeight * d); sDraw();
+}
+function sDraw(i) {
+  if (!both.line) return;
+  both.sides.forEach((s, j) => { if (i != null && i !== j) return; const c2 = sEl[j].c, x = c2.getContext('2d'); x.clearRect(0, 0, c2.width, c2.height); if (both.skel) paint(x, c2.width, c2.height, s.shown, { body: true, path: true, frames: s.frames, hand: s.hand }); });
+  if (both.over) sFigures();
+}
+function sFigures() {
+  const f = $('sfig'), W = f.width, Hh = f.height, x = f.getContext('2d'), [a, b] = both.sides, ORANGE = '#ffa62b', one = { yaw: both.yaw, pitch: both.pitch, hand: a.hand, filmed: a.view, dpr: Math.min(devicePixelRatio || 1, 2) };
+  if (!W) return; if (pic2.width !== W || pic2.height !== Hh) { pic2.width = W; pic2.height = Hh; }
+  F.paint(x, W, Hh, b.model, F.at(b.model, b.shown, 0.15 * (b.slow || 1)), { ...one, now: b.shown, colors: { lead: RED, trail: BLUE, path: '#fff' } });
+  F.paint(pic2.getContext('2d'), W, Hh, a.model, F.at(a.model, a.shown, 0.15 * (a.slow || 1)), { ...one, now: a.shown, bare: true, tint: ORANGE, colors: { lead: ORANGE, trail: ORANGE, path: ORANGE } });
+  x.globalAlpha = 0.62; x.drawImage(pic2, 0, 0); x.globalAlpha = 1;
+  const up = both.pitch > 1.5; for (const q of $('sviews').children) q.setAttribute('aria-pressed', up ? q.dataset.v === 'up' : both.pitch === 0 && q.dataset.v !== 'up' && Math.abs(both.yaw - F.turnFor(a.view, q.dataset.v, a.hand)) < 0.01);
+}
+const pic2 = document.createElement('canvas');
+// Paused: put both videos on the exact frame. A seek that arrives while one is running waits its turn.
+function sSeek() {
+  if (!both.line) return; const l = both.line; $('sscrub').value = Math.round(1000 * (both.u - l.start) / (l.end - l.start));
+  sEl.forEach((e, i) => { const t = Math.min(e.v.duration, l.video(i, both.u) + 0.4 / (both.sides[i].fps || 30)); if (e.v.seeking) e.want = t; else { e.want = null; if (Math.abs(e.v.currentTime - t) > 1e-4) e.v.currentTime = t; } });
+}
+sEl.forEach((e, i) => {
+  const seen = t => { if (!both.line) return; both.sides[i].shown = t; sDraw(i); };
+  e.v.addEventListener('seeked', () => { if (e.want != null && !both.on) { const t = e.want; e.want = null; e.v.currentTime = t; } else if (!RVFC) seen(e.v.currentTime); });
+  if (RVFC) { const tick = (_, m) => { seen(m.mediaTime); e.v.requestVideoFrameCallback(tick); }; e.v.requestVideoFrameCallback(tick); }
+  e.box.onclick = () => sToggle();
+});
+function sJump(n) { sPause(); both.u = both.line.when(n); sSeek(); }
+function sToggle() {
+  if (!both.line) return; if (both.on) return sPause(); const l = both.line; if (both.u >= l.end - 0.02) { both.u = l.start; sSeek(); }
+  v.pause(); both.on = true; $('spp').textContent = 'Pause'; let last = performance.now(); const load = both.load;
+  const tick = now => {
+    if (!both.on || load !== both.load) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; let hold = false; const l = both.line;
+    sEl.forEach((e, i) => {
+      const r = l.rate(i, both.u), t = l.video(i, both.u); if (!r) { if (!e.v.paused) e.v.pause(); if (Math.abs(e.v.currentTime - t) > 0.05 && !e.v.seeking) e.v.currentTime = t; return; }
+      const gap = (t - e.v.currentTime) / r; // real seconds this clip is behind
+      if (e.v.paused && !e.busy) { e.busy = true; e.v.play().catch(() => {}).finally(() => e.busy = false); }
+      if (e.v.seeking || gap > 0.03) hold = true; else if (gap < -0.25) e.v.currentTime = t;
+      const want = Math.min(16, Math.max(0.0625, r * both.speed * (1 + Math.max(-0.6, Math.min(0.6, gap * 12))))); if (Math.abs(e.v.playbackRate / want - 1) > 0.04) e.v.playbackRate = want;
+      if (!RVFC && both.sides[i].shown !== e.v.currentTime) { both.sides[i].shown = e.v.currentTime; sDraw(i); }
+    });
+    if (!hold) both.u += dt * both.speed; // wait for a clip that has fallen behind, so the two never drift apart
+    $('sscrub').value = Math.round(1000 * (both.u - l.start) / (l.end - l.start));
+    if (both.u >= l.end) { both.u = l.end; return sPause(); } requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+const sStep = n => { sPause(); const l = both.line; both.u = Math.min(l.end, Math.max(l.start, both.u + n / (both.sides.some(s => s.slow > 1) ? 60 : 30))); sSeek(); };
+$('splay').onclick = sOpen; $('sclose').onclick = () => { sClose(); $('splay').focus({ preventScroll: true }); }; $('spp').onclick = sToggle; $('sback').onclick = () => sStep(-1); $('sfwd').onclick = () => sStep(1);
+$('sscrub').oninput = e => { const l = both.line, x = e.target.value / 1000; sPause(); both.u = l.start + x * (l.end - l.start); sSeek(); };
+$('sspeed').onchange = e => both.speed = +e.target.value; $('smode').onchange = e => { sPause(); both.mode = e.target.value; sLine(); both.u = Math.min(both.line.end, Math.max(both.line.start, both.u)); sSeek(); };
+$('sskel').onclick = () => { both.skel = !both.skel; $('sskel').setAttribute('aria-pressed', both.skel); sDraw(); };
+$('s3d').onclick = () => { both.over = !both.over; $('s3d').setAttribute('aria-pressed', both.over); $('sover').hidden = !both.over; sFit(); };
+$('sviews').onclick = e => { const n = e.target.dataset.v; if (!n) return; both.pitch = n === 'up' ? Math.PI / 2 : 0; both.yaw = F.turnFor(both.sides[0].view, n === 'up' ? 'face' : n, both.sides[0].hand); sFigures(); };
+$('sfig').onpointerdown = e => { $('sfig').setPointerCapture(e.pointerId); both.drag = e.clientX; }; $('sfig').onpointerup = $('sfig').onpointercancel = () => both.drag = null;
+$('sfig').onpointermove = e => { if (both.drag == null) return; both.yaw -= (e.clientX - both.drag) * 0.012; both.drag = e.clientX; sFigures(); };
+$('sfig').onkeydown = e => { const s = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (s) { e.preventDefault(); both.yaw += s * 0.15; sFigures(); } };
+new ResizeObserver(sFit).observe($('sbs')); document.addEventListener('visibilitychange', () => { if (document.hidden) sPause(); });
 let chartW = 0; const chartRO = new ResizeObserver(() => { const w = $('chart').clientWidth; if (w && w !== chartW) { chartW = w; if (swings.length) showTrend(); } }); chartRO.observe($('chart'));
 const inFrame = () => { try { return self !== top; } catch { return true; } };
 const saver = globalThis.claude?.use ? globalThis.claude.use('downloads').catch(() => null) : Promise.resolve(null);
@@ -712,4 +809,4 @@ loadSwings();
 // On its own site the app can be installed and opened offline. Inside claude.ai it cannot.
 if ('serviceWorker' in navigator && !inFrame() && !globalThis.claude) navigator.serviceWorker.register('./sw.js').catch(e => console.warn(e));
 guide();
-globalThis.swing = state;
+globalThis.swing = state; globalThis.pair = both;

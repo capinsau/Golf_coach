@@ -7,6 +7,7 @@ Swing tracker, positions and measurements, coaching, and saved swings. Runs enti
 - `app/swing.js`: pure functions that find setup, top, impact and finish, and measure them
 - `app/coach.js`: coaching rules, limits and drills (general guides, not reviewed by an instructor)
 - `app/figure.js`: the 3D figure (picture gives across and up, the tracker gives only depth)
+- `app/compare.js`: lines two swings up in time and size, for playing them side by side
 - `app/history.js`: what a saved swing holds, how two are compared, backup format
 - `app/lib/`: MediaPipe Tasks Vision (Apache 2.0) and its pose models (`full`, `heavy`)
 - `app/manifest.webmanifest`, `app/sw.js`, `app/icons/`: let phones install it and open it offline
