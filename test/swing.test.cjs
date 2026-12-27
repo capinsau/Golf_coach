@@ -69,3 +69,8 @@ test('arms lost in the blur at impact are noticed', () => {
   for (const q of f) if (Math.abs(q.t - m.impact) < .15) for (const i of [13, 15]) q.p[i] = q.p[11].map((x, j) => j < 2 ? x + (q.p[i][j] - x) * .6 : x);
   const r = W.measure(f, m, o()); assert.equal(r.lost, true); assert.equal(r.arm.sureImpact, false); assert.equal(r.arm.sure, true);
 });
+test('a slow takeaway with a pause does not move setup late, and a long hold puts top in the middle', () => {
+  // Slowed 8 times: hands creep for 0.15 s before the backswing, wait 0.2 s at the top, and stay low after impact.
+  const f = golfer({ fps: 240 }).map(q => ({ ...q })), hold = [], add = 0.2; for (const q of f) { hold.push(q); if (Math.abs(q.t - 1.9) < 1e-6) for (let i = 1; i < add * 240; i++) hold.push({ t: q.t + i / 240, p: q.p.map((x, j) => j === 15 || j === 16 ? [x[0], x[1] + .012 * i / (add * 240), x[2]] : x) }); }
+  hold.forEach((q, i) => { q.t = (i / 240) * 8; }); const m = W.find(hold, A); near(m.top / 8, 2.0, .06, 'top'); near(m.impact / 8, 2.4, .03, 'impact'); near(m.setup / 8, 1, .12, 'setup');
+});

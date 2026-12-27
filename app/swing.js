@@ -12,7 +12,7 @@
   }
 
   // Positions come from the hands: up to the top, down to the ball, up to the finish.
-  function find(frames, aspect, late = 0.04, rest = 0.02) {
+  function find(frames, aspect, late = 0.04, rest = 0.05, { most = 0.05, drift = 0.02 } = {}) {
     const f = frames.filter(q => q.p && T.hands(q.p)), n = f.length;
     if (n < 12) return null;
     const w = Math.max(1, Math.round(n / 300));
@@ -27,16 +27,19 @@
     const torso = median(f.map(q => { const a = mid(q.p[11], q.p[12]), b = mid(q.p[23], q.p[24]); return Math.hypot((a[0] - b[0]) * aspect, a[1] - b[1]); }));
     if (depth < torso * 0.5) return null; // hands never went up, down and up again
     const climb = dir => { let best = imp; for (let i = imp; i >= 0 && i < n; i += dir) { if (y[i] > y[best]) best = i; else if (y[best] - y[imp] > depth * 0.6 && y[best] - y[i] > depth * 0.3) break; } return best; };
-    // Hands bottom out just before the club meets the ball, so take the end of that low stretch.
-    const low = imp; while (imp + 1 < n && y[imp + 1] - y[low] < depth * late) imp++;
-    // Top: the slowest moment while the hands are near their highest.
-    const hi = climb(-1); let top = hi;
-    for (const d of [-1, 1]) for (let i = hi; i > 0 && i < imp && y[hi] - y[i] < depth * rest; i += d) if (v[i] < v[top]) top = i;
+    const low = imp;
+    // Top: the middle of the time the hands stay near their highest. The very highest frame can come well before the club turns round.
+    const hi = climb(-1); let a = hi, b = hi; for (let i = hi; i >= 0 && y[hi] - y[i] < depth * rest * 3; i--) if (y[hi] - y[i] < depth * rest) a = i; for (let i = hi; i < imp && y[hi] - y[i] < depth * rest * 3; i++) if (y[hi] - y[i] < depth * rest) b = i;
+    let top = hi; for (let i = a; i <= b; i++) if (Math.abs(f[i].t - (f[a].t + f[b].t) / 2) <= Math.abs(f[top].t - (f[a].t + f[b].t) / 2)) top = i;
+    // The hands bottom out just before the club meets the ball, so move on a little while they stay low. Some golfers keep them low long after impact, hence the limit.
+    const down = f[low].t - f[top].t; while (imp + 1 < n && y[imp + 1] - y[low] < depth * late && (imp === low || f[imp + 1].t - f[low].t <= down * most)) imp++;
     // Setup: the last still moment with the hands low, before the takeaway.
     let fast = 0; for (let i = top; i >= 0 && y[i] > y[imp] - depth; i--) fast = Math.max(fast, v[i]);
     let setup = top, still = false;
-    for (let i = top; i >= 0; i--) { if (y[top] - y[i] > depth * 0.6 && v[i] < fast * 0.07) { setup = i; still = true; break; } }
+    for (let i = top; i >= 0; i--) { if (y[top] - y[i] > depth * 0.6 && v[i] < fast * 0.07 ) { setup = i; still = true; break; } }
     if (!still) { setup = 0; for (let i = 0; i < top; i++) if (y[top] - y[i] > depth * 0.6 && v[i] <= v[setup]) setup = i; }
+    // In a slow takeaway the hands creep, or even pause, while the club is already moving. Go back to where they had been in one place for a while, if that is close by.
+    if (still) for (let i = setup, j = i; i > 0 && f[setup].t - f[i].t < down; i--) { while (j > 0 && f[i].t - f[j].t < down * 0.5) j--; if (f[i].t - f[j].t < down * 0.5) break; if (Math.hypot(x[i] - x[j], y[i] - y[j]) < depth * drift) { setup = i; break; } }
     // Finish: the first settled moment once the hands are up again.
     const peak = Math.max(...v.slice(top, Math.min(n, imp + (imp - top) + 1))), end = climb(1); let fin = end, calm = false;
     for (let i = imp; i < n; i++) if (y[i] - y[imp] > depth * 0.6 && v[i] < peak * 0.12) { fin = i; calm = true; break; }
