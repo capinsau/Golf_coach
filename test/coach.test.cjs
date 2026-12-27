@@ -27,3 +27,7 @@ test('hips and hand room are one fault, so only the bigger one shows', () => {
   const a = C.advise(dtl({ toBall: { top: 0, impact: 2, sure: true }, room: { setup: 9, impact: 3, knee: 2, sure: true } }), { view: 'dtl', trust: 'good' }); assert.deepEqual(a.picks.map(p => p.id), ['no-room']);
   const h = C.advise(dtl({ room: { setup: 9, impact: 3, knee: 2, sure: false } }), { view: 'dtl', trust: 'good' }); assert.deepEqual(h.picks, []); assert.ok(h.skip.hidden.includes('room'));
 });
+test('faults at impact wait until a doubtful impact is confirmed', () => {
+  const r = face({ hips: { top: -1, impact: -1.3, sure: true }, arm: { top: 15, impact: 60, sure: true, sureImpact: false } });
+  assert.deepEqual(ids(r), ['no-shift']); const a = C.advise({ ...r, noImpact: true }, { view: 'face', trust: 'good' }); assert.deepEqual(a.picks, []); assert.ok(a.skip.impact);
+});

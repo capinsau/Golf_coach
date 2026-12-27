@@ -7,19 +7,19 @@
     { id: 'tempo', name: 'Tempo', get: r => r.ratio, setup: true, goal: [2.5, 3.5], noise: 0.5, show: x => `${x.toFixed(1)} to 1`, aim: '2.5 to 3.5' },
     { id: 'cast', name: 'Wrist angle held', view: 'face', get: r => r.cast?.level, goal: [80, null], noise: 10, show: deg, aim: '80\u00b0 or more' },
     { id: 'armTop', name: 'Lead arm bend, top', view: 'face', get: r => r.arm?.sure ? r.arm.top : null, goal: [null, 35], noise: 8, show: deg, aim: 'under 35\u00b0' },
-    { id: 'armImpact', name: 'Lead arm bend, impact', view: 'face', get: r => r.arm?.sure ? r.arm.impact : null, goal: [null, 35], noise: 8, show: deg, aim: 'under 35\u00b0' },
+    { id: 'armImpact', impact: true, name: 'Lead arm bend, impact', view: 'face', get: r => r.arm?.sure && r.arm.sureImpact !== false ? r.arm.impact : null, goal: [null, 35], noise: 8, show: deg, aim: 'under 35\u00b0' },
     { id: 'headTop', name: 'Head, top', view: 'face', get: r => r.head?.sure ? r.head.top : null, setup: true, goal: [-3, 1.5], noise: 0.8, show: tgt, aim: 'under 3 in back' },
-    { id: 'headImpact', name: 'Head, impact', view: 'face', get: r => r.head?.sure ? r.head.impact : null, setup: true, goal: [-4, null], noise: 0.8, show: tgt, aim: 'under 4 in back' },
+    { id: 'headImpact', impact: true, name: 'Head, impact', view: 'face', get: r => r.head?.sure ? r.head.impact : null, setup: true, goal: [-4, null], noise: 0.8, show: tgt, aim: 'under 4 in back' },
     { id: 'hipsTop', name: 'Hips, top', view: 'face', get: r => r.hips?.sure ? r.hips.top : null, setup: true, goal: [-2.5, null], noise: 0.8, show: tgt, aim: 'under 2.5 in back' },
-    { id: 'hipsImpact', name: 'Hips, impact', view: 'face', get: r => r.hips?.sure ? r.hips.impact : null, setup: true, goal: [1, null], noise: 0.8, show: tgt, aim: '1 in or more forward' },
-    { id: 'posture', name: 'Posture change', view: 'dtl', get: r => r.spine?.sure ? r.spine.impact - r.spine.setup : null, setup: true, goal: [-8, 10], noise: 4, show: x => Math.abs(x) < 0.5 ? '0\u00b0' : `${Math.abs(Math.round(x))}\u00b0 ${x > 0 ? 'lower' : 'taller'}`, aim: 'under 8\u00b0 taller' },
-    { id: 'toBall', name: 'Hips toward ball', view: 'dtl', get: r => r.toBall?.sure ? r.toBall.impact : null, setup: true, goal: [null, 1.5], noise: 0.8, show: x => inch(x, 'in', 'out'), aim: 'under 1.5 in' },
-    { id: 'room', name: 'Hand room change', view: 'dtl', get: r => r.room?.sure ? r.room.impact - r.room.setup : null, setup: true, goal: [-1.5, null], noise: 1, show: x => inch(x, 'more', 'less'), aim: 'under 1.5 in less' },
+    { id: 'hipsImpact', impact: true, name: 'Hips, impact', view: 'face', get: r => r.hips?.sure ? r.hips.impact : null, setup: true, goal: [1, null], noise: 0.8, show: tgt, aim: '1 in or more forward' },
+    { id: 'posture', impact: true, name: 'Posture change', view: 'dtl', get: r => r.spine?.sure ? r.spine.impact - r.spine.setup : null, setup: true, goal: [-8, 10], noise: 4, show: x => Math.abs(x) < 0.5 ? '0\u00b0' : `${Math.abs(Math.round(x))}\u00b0 ${x > 0 ? 'lower' : 'taller'}`, aim: 'under 8\u00b0 taller' },
+    { id: 'toBall', impact: true, name: 'Hips toward ball', view: 'dtl', get: r => r.toBall?.sure ? r.toBall.impact : null, setup: true, goal: [null, 1.5], noise: 0.8, show: x => inch(x, 'in', 'out'), aim: 'under 1.5 in' },
+    { id: 'room', impact: true, name: 'Hand room change', view: 'dtl', get: r => r.room?.sure ? r.room.impact - r.room.setup : null, setup: true, goal: [-1.5, null], noise: 1, show: x => inch(x, 'more', 'less'), aim: 'under 1.5 in less' },
     { id: 'shoulders', name: 'Shoulder turn', get: r => r.shoulderTurn, setup: true, goal: [50, null], noise: 15, show: x => `${Math.round(x / 5) * 5}\u00b0`, aim: '50\u00b0 or more (rough)' }
   ];
   const forView = view => METRICS.filter(m => !m.view || m.view === view);
   // Flat numbers for one swing. Anything hidden, or measured from a setup that was not filmed, is left empty.
-  const numbers = (r, view, noSetup) => Object.fromEntries(forView(view).map(m => { const x = m.setup && noSetup ? null : m.get(r); return [m.id, Number.isFinite(x) ? Math.round(x * 100) / 100 : null]; }));
+  const numbers = (r, view, noSetup) => Object.fromEntries(forView(view).map(m => { const x = (m.setup && noSetup) || (m.impact && r.noImpact) ? null : m.get(r); return [m.id, Number.isFinite(x) ? Math.round(x * 100) / 100 : null]; }));
   const off = (m, x) => m.goal[0] != null && x < m.goal[0] ? m.goal[0] - x : m.goal[1] != null && x > m.goal[1] ? x - m.goal[1] : 0;
   // From swing a to swing b, judged by distance from the goal.
   function change(m, a, b) {

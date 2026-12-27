@@ -10,7 +10,7 @@
       why: 'When the arm folds, the swing gets narrower and the arm has to straighten again on the way down. That makes it harder to strike the ball the same way each time. It often comes from swinging the arms on after the body has stopped turning.',
       drill: 'Wide and short', steps: ['Swing back slowly, pushing your hands away from your chest.', 'Stop as soon as you feel the lead elbow start to fold. It will feel short, and that is fine.', 'Hold for a second, then swing through at half speed. Hit 10 like this.'],
       next: 'lead arm bend at the top under 35\u00b0' },
-    { id: 'arm-impact', group: 'arm', view: 'face', at: 'impact', show: 'arm', sure: r => r.arm.sure, over: r => (r.arm.impact - 35) / 20,
+    { id: 'arm-impact', group: 'arm', view: 'face', at: 'impact', show: 'arm', sure: r => r.arm.sure && r.arm.sureImpact !== false, over: r => (r.arm.impact - 35) / 20,
       title: 'Your lead arm is bent at impact',
       see: r => `Your lead elbow is bent about ${five(r.arm.impact)}\u00b0 as the club meets the ball. Up to about 35\u00b0 is fine here.`,
       why: 'A bent lead arm lifts the club, which leads to thin strikes and lost distance.',
@@ -103,11 +103,12 @@
     if (!r) return { stop: 'positions' };
     if (r.wrongView || r.flipped) return { stop: 'settings' };
     if (o.trust === 'poor') return { stop: 'tracking' };
-    const mine = RULES.filter(q => !q.view || q.view === o.view), skip = { setup: false, hidden: [] }, use = [];
+    const mine = RULES.filter(q => !q.view || q.view === o.view), skip = { setup: false, impact: false, hidden: [] }, use = [];
     for (const q of mine) {
       if (q.needs && !q.needs(r)) continue;
       const x = q.over(r);
       if (Number.isNaN(x) || (q.group === 'turn' && r.shoulderTurn == null)) continue;
+      if (q.at === 'impact' && r.noImpact) { skip.impact = true; continue; } // impact was found from hands that were lost, so wait for the person to confirm it
       if (q.setup && o.noSetup) { skip.setup = true; continue; }
       if (q.sure && !q.sure(r)) { if (!skip.hidden.includes(q.group)) skip.hidden.push(q.group); continue; }
       use.push({ q, x });

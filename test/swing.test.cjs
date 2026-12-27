@@ -64,3 +64,8 @@ test('hand room is the gap from back knee to hands, toward the ball, for either 
   const run = flip => { const f = Array.from({ length: 61 }, (_, i) => ({ t: i / 30, p: i > 45 ? pose(.5, .46, flip) : pose(.55, .42, flip) })); return W.measure(f, { setup: .2, top: 1, impact: 1.8, finish: 1.95 }, { view: 'dtl', hand: flip ? 'left' : 'right', aspect: A, height: 70, slow: 1 }).room; };
   const r = run(false), l = run(true); assert.ok(r.sure && r.setup > 0 && r.knee > 0); near(r.impact / r.setup, .04 / .13, .02, 'ratio'); near(l.impact, r.impact, .01, 'left-hander'); 
 });
+test('arms lost in the blur at impact are noticed', () => {
+  const f = golfer(), m = W.find(f, A); assert.equal(W.measure(f, m, o()).lost, false); assert.equal(W.measure(f, m, o()).arm.sureImpact, true);
+  for (const q of f) if (Math.abs(q.t - m.impact) < .15) for (const i of [13, 15]) q.p[i] = q.p[11].map((x, j) => j < 2 ? x + (q.p[i][j] - x) * .6 : x);
+  const r = W.measure(f, m, o()); assert.equal(r.lost, true); assert.equal(r.arm.sureImpact, false); assert.equal(r.arm.sure, true);
+});

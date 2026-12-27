@@ -291,7 +291,7 @@ function showCoach(r, ready) {
   $('tipsets').innerHTML = (a.picks || []).map((p, i) => `<article><figure><canvas id="shot${i}" hidden></canvas><figcaption>${AT[p.at]}${p.setup && ['head', 'hips', 'spine', 'room'].includes(p.show) ? `. The dashed line shows ${p.show === 'room' ? 'the room you had at setup' : 'where you started'}.` : ''}</figcaption></figure>
     <div><h3>${p.title}</h3><p>${p.see}${p.size < 0.25 ? ' This one is only just outside the range.' : ''}</p><p>${p.why}</p><strong>Drill: ${p.drill}</strong><ol>${p.steps.map(s => `<li>${s}</li>`).join('')}</ol><p><strong>In your next video, look for:</strong> ${p.next}.</p></div></article>`).join('');
   $('good').innerHTML = (a.good || []).map(s => `<li>${s}</li>`).join(''); $('goodbox').hidden = !a.good?.length;
-  const miss = [a.skip?.setup && 'Your setup was not filmed, so head, hips, posture, tempo and turn were left out.', a.skip?.hidden.length && `Part of the body was hidden, so ${a.skip.hidden.map(k => PART[k]).join(' and ')} ${a.skip.hidden.length > 1 ? 'were' : 'was'} left out.`].filter(Boolean).join(' ');
+  const miss = [a.skip?.setup && 'Your setup was not filmed, so head, hips, posture, tempo and turn were left out.', a.skip?.impact && 'Impact needs checking, so anything measured there was left out. Set it under Swing positions to add it. Slow motion avoids this.', a.skip?.hidden.length && `Part of the body was hidden, so ${a.skip.hidden.map(k => PART[k]).join(' and ')} ${a.skip.hidden.length > 1 ? 'were' : 'was'} left out.`].filter(Boolean).join(' ');
   $('cnote').textContent = stop ? '' : `${miss} Based on the swing positions below, so check those first. The ranges are general guides and have not been reviewed by an instructor. Stop any drill that hurts.`.trim();
   if (n) shots(a.picks);
 }
@@ -380,7 +380,8 @@ function goTo(n) { endTour(); state.pick = n; v.pause(); v.currentTime = Math.mi
 const at = n => Math.abs(state.shown - state.marks[n]) < 0.6 / state.fps;
 function showPick() {
   if (!state.marks || $('meas').hidden) return;
-  $('move').textContent = `Move ${LABEL[state.pick].toLowerCase()} to this frame`; $('move').disabled = state.busy || at(state.pick);
+  const confirm = state.pick === 'impact' && state.result?.noImpact && at('impact');
+  $('move').textContent = confirm ? 'Impact is right here' : `Move ${LABEL[state.pick].toLowerCase()} to this frame`; $('move').disabled = state.busy || (at(state.pick) && !confirm);
 }
 function showMarks() {
   const m = state.marks;
@@ -403,7 +404,7 @@ function rows(r) {
     const arm = x => x < 8 ? 'close to straight' : `bent about ${five(x)}\u00b0`;
     out.push(['Head movement', inches(r.head.top), `At the top: ${shift(r.head.top, ...tgt)}. At impact: ${shift(r.head.impact, ...tgt)}.`, true],
       ['Hip sway', inches(r.hips.top), `At the top: ${shift(r.hips.top, ...tgt)}. At impact: ${shift(r.hips.impact, ...tgt)}.`, r.hips.sure],
-      ['Lead arm bend', `${five(r.arm.top)}\u00b0`, `At the top: ${arm(r.arm.top)}. At impact: ${arm(r.arm.impact)}.`, r.arm.sure]);
+      ['Lead arm bend', `${five(r.arm.top)}\u00b0`, `At the top: ${arm(r.arm.top)}. At impact: ${r.arm.sureImpact ? arm(r.arm.impact) : 'not clear, the tracker lost your arms'}.`, r.arm.sure]);
   } else {
     const c = r.spine.impact - r.spine.setup;
     const rm = r.room.impact - r.room.setup;
@@ -423,12 +424,14 @@ function showNumbers() {
   if (ready && !state.found && !state.slowSet) state.slow = S.slowBy(state.marks);
   $('slow').value = state.slow;
   const r = ready ? S.measure(state.frames, state.marks, { view: set.view, hand: set.hand, aspect: aspect(), height: set.height, slow: state.slow }) : null;
+  if (r) r.noImpact = r.lost && !state.touched.has('impact');
   if (r && state.cast?.done) r.cast = state.cast.done;
   state.result = r; showCoach(r, ready); showCast(); showKeep();
   $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure]) => `<div><dt>${n}</dt><dd class="big">${big}</dd><dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd></div>`).join('') : '';
   const w = !ready ? 'Set setup, top and impact to see your numbers.' : !r ? 'These positions need to run in order, setup, then top, then impact, on frames with a skeleton.'
     : r.wrongView ? `This looks like a ${set.view === 'face' ? 'down-the-line' : 'face-on'} video. Change the camera angle below, or these numbers will be wrong.`
     : r.flipped ? 'This does not match your settings. Check right- or left-handed, or whether the video is mirrored.'
+    : r.noImpact ? 'The tracker lost your arms in the blur around impact, so impact may be a frame or two out. Tap Impact below, step to the frame where the club meets the ball, then set it.'
     : state.cut && !state.touched.has('setup') ? 'This clip seems to start after your swing began, so tempo and anything measured from setup may be off. Next time, start filming a second or two earlier.' : '';
   $('warn').textContent = w; $('warn').hidden = !w;
   $('snote').textContent = 'Distances are estimates scaled from your height. ' + (state.slowSet ? '' : state.slow > 1 ? `The downswing looks slowed, so I guessed ${state.slow} times. Change it if that is wrong. It affects the seconds, not the tempo ratio.` : 'I guessed that this video plays in real time. Change it if it was slowed down.');

@@ -82,6 +82,9 @@
     const dx = (p, a, b) => (mid(p[a], p[b])[0] - mid(S[a], S[b])[0]) * k * inch * way;
     const back = span(frames, m.setup, m.top), down = span(frames, m.top, m.impact);
     const out = { back: back / o.slow, down: down / o.slow, ratio: back / down };
+    // Fast, blurred hands can fool the tracker while it still reports being sure. An arm that suddenly looks much shorter than at setup gives it away.
+    const reach = (p, l) => { const [a, b, c] = l ? [11, 13, 15] : [12, 14, 16], d = (x, y) => Math.hypot((p[x][0] - p[y][0]) * k, p[x][1] - p[y][1]); return d(a, b) + d(b, c); }, near = (o.view === 'face') === right; // lead arm face-on, trail arm down the line
+    out.lost = reach(I, near) < 0.8 * reach(S, near);
     const [S3, U3, I3] = [m.setup, m.top, m.impact].map(t => around(frames, t, 'w')), deep = S3 && U3 && I3;
     if (deep) Object.assign(out, { shoulderTurn: turn3(S3, U3, 11, 12), hipTurn: turn3(S3, U3, 23, 24) });
     if (o.view === 'face') {
@@ -90,7 +93,7 @@
       Object.assign(out, {
         head: { top: dx(U, 7, 8), impact: dx(I, 7, 8), sure: true },
         hips: { top: dx(U, 23, 24), impact: dx(I, 23, 24), sure: seen([S, U, I], [23, 24]) },
-        arm: { top: deep ? bend3(U3[a], U3[b], U3[c]) : bend(U[a], U[b], U[c], k), impact: deep ? bend3(I3[a], I3[b], I3[c]) : bend(I[a], I[b], I[c], k), sure: seen([U, I], [a, b, c]) }
+        arm: { top: deep ? bend3(U3[a], U3[b], U3[c]) : bend(U[a], U[b], U[c], k), impact: deep ? bend3(I3[a], I3[b], I3[c]) : bend(I[a], I[b], I[c], k), sure: seen([U], [a, b, c]), sureImpact: seen([I], [a, b, c]) && !out.lost }
       });
       if (!deep) Object.assign(out, { shoulderTurn: turn(11, 12), hipTurn: turn(23, 24) });
       const hs = T.hands(S), mt = T.hands(around(frames, m.setup + (m.top - m.setup) * 0.5) || U);
@@ -100,7 +103,7 @@
       Object.assign(out, {
         spine: { setup: spine(S), top: spine(U), impact: spine(I), sure: seen([S, U, I], [11, 12, 23, 24]) },
         // Room for the hands: how far the hand nearer the camera is in front of the knee nearer the camera, toward the ball.
-        room: (() => { const [h, n] = right ? [16, 26] : [15, 25], gap = p => (p[h][0] - p[n][0]) * k * inch * way; return { setup: gap(S), impact: gap(I), knee: (I[n][0] - S[n][0]) * k * inch * way, sure: seen([S, I], [h, n]) }; })(),
+        room: (() => { const [h, n] = right ? [16, 26] : [15, 25], gap = p => (p[h][0] - p[n][0]) * k * inch * way; return { setup: gap(S), impact: gap(I), knee: (I[n][0] - S[n][0]) * k * inch * way, sure: seen([S, I], [h, n]) && !out.lost }; })(),
         toBall: { top: dx(U, 23, 24), impact: dx(I, 23, 24), sure: seen([S, U, I], [23, 24]) }
       });
       out.flipped = out.spine.setup < -5;
