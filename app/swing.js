@@ -99,6 +99,8 @@
       const spine = p => { const s = mid(p[11], p[12]), h = mid(p[23], p[24]); return deg(Math.atan2((s[0] - h[0]) * k * way, h[1] - s[1])); };
       Object.assign(out, {
         spine: { setup: spine(S), top: spine(U), impact: spine(I), sure: seen([S, U, I], [11, 12, 23, 24]) },
+        // Room for the hands: how far the hand nearer the camera is in front of the knee nearer the camera, toward the ball.
+        room: (() => { const [h, n] = right ? [16, 26] : [15, 25], gap = p => (p[h][0] - p[n][0]) * k * inch * way; return { setup: gap(S), impact: gap(I), knee: (I[n][0] - S[n][0]) * k * inch * way, sure: seen([S, I], [h, n]) }; })(),
         toBall: { top: dx(U, 23, 24), impact: dx(I, 23, 24), sure: seen([S, U, I], [23, 24]) }
       });
       out.flipped = out.spine.setup < -5;

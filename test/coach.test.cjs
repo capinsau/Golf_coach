@@ -1,6 +1,6 @@
 const test = require('node:test'), assert = require('node:assert'), C = require('../app/coach.js');
 const face = (x = {}) => ({ ratio: 3, shoulderTurn: 80, hipTurn: 40, head: { top: -1, impact: -1, sure: true }, hips: { top: -1, impact: 1.5, sure: true }, arm: { top: 15, impact: 15, sure: true }, ...x });
-const dtl = (x = {}) => ({ ratio: 3, shoulderTurn: 80, hipTurn: 40, spine: { setup: 30, top: 30, impact: 29, sure: true }, toBall: { top: 0, impact: 0, sure: true }, ...x });
+const dtl = (x = {}) => ({ ratio: 3, shoulderTurn: 80, hipTurn: 40, spine: { setup: 30, top: 30, impact: 29, sure: true }, toBall: { top: 0, impact: 0, sure: true }, room: { setup: 9, impact: 10, knee: 0, sure: true }, ...x });
 const ids = (r, o) => C.advise(r, { view: 'face', trust: 'good', ...o }).picks.map(p => p.id);
 test('a sound swing gets praise and no faults', () => { for (const [r, view] of [[face(), 'face'], [dtl(), 'dtl']]) { const a = C.advise(r, { view, trust: 'good' }); assert.deepEqual(a.picks, []); assert.ok(a.good.length >= 3); } });
 test('at most two, worst first, one per body part', () => {
@@ -9,7 +9,7 @@ test('at most two, worst first, one per body part', () => {
 });
 test('each fault is found on its own', () => {
   const cases = [['head-forward', face({ head: { top: 3, impact: 0, sure: true } })], ['sway', face({ hips: { top: -4, impact: 1.5, sure: true } })], ['no-shift', face({ hips: { top: -1, impact: -1, sure: true } })], ['arm-impact', face({ arm: { top: 10, impact: 60, sure: true } })],
-    ['quick', face({ ratio: 1.5 })], ['slow', face({ ratio: 6 })], ['short-turn', face({ shoulderTurn: 15 })], ['hips-in', dtl({ toBall: { top: 0, impact: 3, sure: true } }), 'dtl'], ['stand-up', dtl({ spine: { setup: 35, top: 33, impact: 20, sure: true } }), 'dtl'], ['dip', dtl({ spine: { setup: 20, top: 20, impact: 38, sure: true } }), 'dtl']];
+    ['quick', face({ ratio: 1.5 })], ['slow', face({ ratio: 6 })], ['short-turn', face({ shoulderTurn: 15 })], ['no-room', dtl({ room: { setup: 9, impact: 5, knee: 2, sure: true } }), 'dtl'], ['hips-in', dtl({ toBall: { top: 0, impact: 3, sure: true } }), 'dtl'], ['stand-up', dtl({ spine: { setup: 35, top: 33, impact: 20, sure: true } }), 'dtl'], ['dip', dtl({ spine: { setup: 20, top: 20, impact: 38, sure: true } }), 'dtl']];
   for (const [id, r, view = 'face'] of cases) assert.deepEqual(ids(r, { view }), [id]);
 });
 test('no advice from numbers that cannot be trusted', () => {
@@ -22,4 +22,8 @@ test('every rule is complete', () => { for (const q of C.RULES) for (const k of 
 test('casting is only judged once the shaft is marked', () => {
   assert.deepEqual(ids(face()), []); assert.deepEqual(ids(face({ cast: { top: 100, level: 50, late: 10 } })), ['cast']); assert.deepEqual(ids(face({ cast: { top: 100, level: 95, late: 40 } })), []);
   assert.deepEqual(ids(face({ cast: { top: null, level: 50, late: null } })), ['cast']); assert.deepEqual(ids(face({ cast: { top: 60, level: 55, late: 10 } })), []); assert.deepEqual(ids(face({ cast: { top: 90, level: null, late: 10 } })), []);
+});
+test('hips and hand room are one fault, so only the bigger one shows', () => {
+  const a = C.advise(dtl({ toBall: { top: 0, impact: 2, sure: true }, room: { setup: 9, impact: 3, knee: 2, sure: true } }), { view: 'dtl', trust: 'good' }); assert.deepEqual(a.picks.map(p => p.id), ['no-room']);
+  const h = C.advise(dtl({ room: { setup: 9, impact: 3, knee: 2, sure: false } }), { view: 'dtl', trust: 'good' }); assert.deepEqual(h.picks, []); assert.ok(h.skip.hidden.includes('room'));
 });

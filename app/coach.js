@@ -71,6 +71,13 @@
       why: 'Dipping lowers the club, so you can hit the ground before the ball unless you pull up at the last moment.',
       drill: 'Level head', steps: ['Stand side-on to a mirror or dark window and mark your head height with tape.', 'Make slow swings without a ball, keeping your head level with the tape until after impact.', 'Do 10, then hit 10 easy shots with the same feeling.'],
       next: 'posture change under 10\u00b0' },
+    // Shares a family with posture: hips or knee pushing in is usually the same fault, so only one of them is shown.
+    { id: 'no-room', group: 'room', family: 'posture', view: 'dtl', at: 'impact', show: 'room', setup: true, sure: r => r.room.sure, over: r => (r.room.setup - r.room.impact - 1.5) / 1.5, ok: r => r.room.impact - r.room.setup >= -0.5,
+      title: 'Your hands run out of room', good: 'Your hands have as much room at impact as at setup.',
+      see: r => `Your hands are about ${one(r.room.setup - r.room.impact)} in closer to your back knee at impact than at setup. Up to about 1.5 in is fine here.${r.room.knee > 1 ? ` Your back knee moves about ${one(r.room.knee)} in toward the ball.` : ''}`,
+      why: 'With less room, your arms have to bend or lift to get past your legs. That often leads to shots off the heel, blocks and hooks.',
+      drill: 'Knee to knee', steps: ['Set up without a ball and swing slowly to the top.', 'Start down by moving your back knee toward your front knee, not toward the ball.', 'Stop at impact and check that your hands have as much room as they had at setup. Do 10, then hit 10 easy shots.'],
+      next: 'hands no more than 1.5 in closer to your back knee' },
     { id: 'quick', group: 'tempo', at: 'top', setup: true, over: r => (2.2 - r.ratio) / 0.6, ok: r => r.ratio >= 2.5 && r.ratio <= 3.5,
       title: 'Your backswing is rushed', good: 'Your tempo is close to 3 to 1, a common guide for good rhythm.',
       see: r => `Your backswing takes only ${r.ratio.toFixed(1)} times as long as your downswing. About 3 times is a common guide.`,
@@ -106,7 +113,7 @@
       use.push({ q, x });
     }
     const picks = [], bad = use.filter(u => u.x > 0).sort((a, b) => b.x - a.x);
-    for (const u of bad) if (picks.length < 2 && !picks.some(p => p.group === u.q.group)) picks.push({ ...u.q, see: u.q.see(r), size: u.x });
+    for (const u of bad) if (picks.length < 2 && !picks.some(p => (p.family || p.group) === (u.q.family || u.q.group))) picks.push({ ...u.q, see: u.q.see(r), size: u.x });
     const off = new Set(bad.map(u => u.q.group));
     return { picks, good: use.filter(u => u.q.ok && !off.has(u.q.group) && u.q.ok(r)).map(u => u.q.good), skip };
   }

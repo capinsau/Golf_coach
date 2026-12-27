@@ -60,11 +60,11 @@ function fit() {
   const d = Math.min(devicePixelRatio || 1, 3); c.width = Math.round(w * d); c.height = Math.round(w / r * d);
   draw();
 }
-function draw() { g.clearRect(0, 0, c.width, c.height); paint(g, c.width, c.height, state.shown, state); }
+function draw() { g.clearRect(0, 0, c.width, c.height); paint(g, c.width, c.height, state.shown, state); if (state.tour?.show) mark(g, c.width, c.height, state.tour.show, state.shown); }
 // opt: {body, path}
 function paint(g, W, H, now, opt) {
   const u = Math.max(2, Math.min(W, H) / 130), f = state.frames;
-  if (opt.path && f.length) {
+  if (opt.path && f.length && !(opt === state && state.tour?.show)) {
     g.lineWidth = u * 0.9; g.strokeStyle = LIME; g.lineJoin = g.lineCap = 'round'; g.setLineDash([]); g.beginPath();
     let pen = false;
     for (const { t, p } of f) {
@@ -129,17 +129,18 @@ async function findRate() {
 }
 const speed = () => +document.querySelector('[name=speed]:checked').value;
 async function toggle() {
+  if (state.tour) return $('tnext').click();
   if (state.busy) return;
   if (!v.paused) return v.pause();
   if (v.currentTime >= state.to - 0.03 || v.currentTime < state.from - 0.05) v.currentTime = state.from;
   v.playbackRate = speed(); try { await v.play(); } catch { fail('This browser would not play the video. Tap Play again.'); }
 }
-function step(n) { if (state.busy) return; v.pause(); v.currentTime = Math.min(v.duration, Math.max(0, state.shown + (n + 0.4) / state.fps)); }
+function step(n) { if (state.busy) return; endTour(); v.pause(); v.currentTime = Math.min(v.duration, Math.max(0, state.shown + (n + 0.4) / state.fps)); }
 v.addEventListener('play', () => $('pp').textContent = 'Pause'); v.addEventListener('pause', () => $('pp').textContent = 'Play');
 v.addEventListener('timeupdate', () => { if (!state.busy && !v.paused && v.currentTime >= state.to) v.pause(); });
 $('pp').onclick = $('box').onclick = toggle; $('back').onclick = () => step(-1); $('fwd').onclick = () => step(1);
 $('speeds').onchange = () => v.playbackRate = speed();
-$('scrub').oninput = e => { if (state.busy) return; v.pause(); v.currentTime = e.target.value / 1000 * v.duration; };
+$('scrub').oninput = e => { if (state.busy) return; endTour(); v.pause(); v.currentTime = e.target.value / 1000 * v.duration; };
 for (const [id, k] of [['tBody', 'body'], ['tPath', 'path']]) $(id).onclick = () => { state[k] = !state[k]; $(id).setAttribute('aria-pressed', state[k]); draw(); };
 addEventListener('keydown', e => {
   if ($('play').hidden || /INPUT|BUTTON/.test(e.target.tagName)) return;
@@ -157,7 +158,7 @@ function useSettings(s) {
 }
 // kept: { swing, track } when reopening a saved swing, so it does not need tracking again.
 async function openVideo(file, kept) {
-  const load = ++state.load; fail(); v.pause(); state.savedId = null; state.cast = null; state.file = file; $('kvid').checked = false; $('knote').value = kept?.swing.note || ''; $('kday').value = kept?.swing.day || dayOf(file.lastModified);
+  const load = ++state.load; endTour(); fail(); v.pause(); state.savedId = null; state.cast = null; state.file = file; $('kvid').checked = false; $('knote').value = kept?.swing.note || ''; $('kday').value = kept?.swing.day || dayOf(file.lastModified);
   if (kept) { state.mine ||= { ...set }; const { view, hand, height } = kept.track; useSettings({ view, hand, height }); } else if (state.mine) { useSettings(state.mine); state.mine = null; }
   if (state.url) URL.revokeObjectURL(state.url);
   $('marks').textContent = '';
@@ -232,7 +233,7 @@ async function scan(k) {
   return true;
 }
 $('go').onclick = async () => {
-  if (state.busy) return;
+  if (state.busy) return; endTour();
   fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = $('coach').hidden = $('cast').hidden = $('keep').hidden = true; state.cast = null; state.savedId = null; $('marks').textContent = ''; setBusy(true); busy('Loading the tracker', 0);
   let part = 'load';
   try {
@@ -275,7 +276,7 @@ function locate() {
 
 // ---- Coaching
 const AT = { level: 'With your lead forearm level', setup: 'At setup', top: 'At the top', impact: 'At impact' };
-const PART = { arm: 'your lead arm', head: 'your head', hips: 'your hips', posture: 'your posture' };
+const PART = { arm: 'your lead arm', head: 'your head', hips: 'your hips', posture: 'your posture', room: 'the room for your hands' };
 function showCoach(r, ready) {
   const box = $('coach'), noSetup = state.unsure.includes('setup') && !state.touched.has('setup');
   const a = ready ? C.advise(r, { view: set.view, trust: T.verdict(T.report(state.frames)), noSetup }) : { stop: 'positions' };
@@ -286,7 +287,8 @@ function showCoach(r, ready) {
   $('ch').textContent = stop ? 'No coaching for this one yet' : n ? (n === 1 ? 'One thing to work on' : 'Two things to work on') : thin ? 'Not enough to coach from' : 'Nothing stands out to fix';
   $('cp').textContent = stop || (n ? `${n > 1 ? 'Start with the first and leave the second until it feels easier. ' : ''}One swing can mislead, so check that it shows up in two or three before you change anything.`
     : thin ? 'What could be measured looks fine, but too much was missing to say more. Film another swing.' : 'Everything measured is inside the general guide ranges. Film from the other angle to check the rest.');
-  $('tipsets').innerHTML = (a.picks || []).map((p, i) => `<article><figure><canvas id="shot${i}" hidden></canvas><figcaption>${AT[p.at]}${p.setup && ['head', 'hips', 'spine'].includes(p.show) ? '. The dashed line shows where you started.' : ''}</figcaption></figure>
+  $('tourgo').hidden = !n;
+  $('tipsets').innerHTML = (a.picks || []).map((p, i) => `<article><figure><canvas id="shot${i}" hidden></canvas><figcaption>${AT[p.at]}${p.setup && ['head', 'hips', 'spine', 'room'].includes(p.show) ? `. The dashed line shows ${p.show === 'room' ? 'the room you had at setup' : 'where you started'}.` : ''}</figcaption></figure>
     <div><h3>${p.title}</h3><p>${p.see}${p.size < 0.25 ? ' This one is only just outside the range.' : ''}</p><p>${p.why}</p><strong>Drill: ${p.drill}</strong><ol>${p.steps.map(s => `<li>${s}</li>`).join('')}</ol><p><strong>In your next video, look for:</strong> ${p.next}.</p></div></article>`).join('');
   $('good').innerHTML = (a.good || []).map(s => `<li>${s}</li>`).join(''); $('goodbox').hidden = !a.good?.length;
   const miss = [a.skip?.setup && 'Your setup was not filmed, so head, hips, posture, tempo and turn were left out.', a.skip?.hidden.length && `Part of the body was hidden, so ${a.skip.hidden.map(k => PART[k]).join(' and ')} ${a.skip.hidden.length > 1 ? 'were' : 'was'} left out.`].filter(Boolean).join(' ');
@@ -325,6 +327,10 @@ function mark(x, W, H, what, t) {
   const pt = i => [p[i][0] * W, p[i][1] * H];
   if (what === 'arm') line((right ? [11, 13, 15] : [12, 14, 16]).map(pt));
   if (what === 'shaft') { line((right ? [13, 15] : [14, 16]).map(pt)); line(state.cast.steps.level.taps.map(q => [q[0] * W, q[1] * H])); }
+  if (what === 'room') {
+    const [h, n] = right ? [16, 26] : [15, 25], y = (p[h][1] + p[n][1]) / 2 * H, x0 = p[n][0] * W, cap = (a, z) => { line([[a, z - u * 3], [a, z + u * 3]]); };
+    line([[x0, y], [p[h][0] * W, y]]); cap(x0, y); cap(p[h][0] * W, y); line([[x0, y + u * 8], [x0 + (s[h][0] - s[n][0]) * W, y + u * 8]], true);
+  }
   if (what === 'shoulders') line([11, 12].map(pt));
   if (what === 'spine') { line([m(s, 23, 24), m(s, 11, 12)], true); line([m(p, 23, 24), m(p, 11, 12)]); }
   if (what === 'head' || what === 'hips') {
@@ -332,7 +338,45 @@ function mark(x, W, H, what, t) {
     line([[was[0], was[1] - h], [was[0], was[1] + h]], true); x.beginPath(); x.arc(now[0], now[1], u * (what === 'head' ? 5 : 2.5), 0, 7); x.lineWidth = u * 2; x.strokeStyle = LIME; x.stroke();
   }
 }
-function goTo(n) { state.pick = n; v.pause(); v.currentTime = Math.min(v.duration, state.marks[n] + 0.4 / state.fps); showMarks(); }
+// ---- Guided replay: play the swing, stop at each thing to work on, zoom in and say what is wrong
+const JOINTS = { arm: r => r ? [11, 13, 15] : [12, 14, 16], shaft: r => r ? [13, 15] : [14, 16], shoulders: () => [11, 12], spine: () => [11, 12, 23, 24], head: () => [7, 8], hips: () => [23, 24], room: r => r ? [16, 26] : [15, 25] };
+function zoom(show, t) {
+  const p = show && T.poseAt(state.frames, t); let css = '';
+  if (p) {
+    const q = JOINTS[show](set.hand === 'right').map(i => p[i]), xs = q.map(a => a[0]), ys = q.map(a => a[1]), mid = a => (Math.min(...a) + Math.max(...a)) / 2, size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    const z = Math.min(2, Math.max(1, 0.5 / size)), off = (a, to) => Math.min(0, Math.max(1 - z, to - z * a)) * 100; // keep the picture filling the box, and the point clear of the caption
+    css = `translate(${off(mid(xs), 0.5)}%, ${off(mid(ys), 0.36)}%) scale(${z})`;
+  }
+  v.style.transform = c.style.transform = css;
+}
+function endTour() { if (!state.tour) return; state.tour.next?.(); state.tour = null; v.pause(); $('tour').hidden = true; zoom(); draw(); }
+function say(title, text, next) { $('tt').textContent = title; $('tp').textContent = text; $('tnext').textContent = next; $('tnext').hidden = !next; }
+async function playTo(t, me) {
+  v.playbackRate = me.rate; try { await v.play(); } catch {}
+  let idle = 0; while (state.tour === me && state.shown < t - 0.5 / state.fps && !v.ended && idle < 20) { idle = v.paused ? idle + 1 : 0; await wait(25); }
+  if (state.tour === me) v.pause();
+}
+$('tgo').onclick = async () => {
+  for (let i = 0; i < 80 && state.busy; i++) await wait(100); // the pictures below may still be loading
+  const picks = state.advice?.picks; if (state.busy || !picks?.length || !state.marks) return; endTour();
+  const time = p => p.at === 'level' ? state.cast.steps.level.t : state.marks[p.at], stops = [...picks].sort((a, b) => time(a) - time(b)), m = state.marks, from = Math.max(state.from, m.setup);
+  const me = state.tour = { rate: Math.min(2, Math.max(0.25, (m.impact - from) / 4)) }, go = async t => { state.busy = true; let x = null; try { x = await reach(t); } catch {} state.busy = false; if (state.tour === me) show(x ?? t); return x; };
+  const tap = () => new Promise(ok => me.next = ok);
+  $('box').parentElement.scrollIntoView({ block: 'start' }); $('tour').hidden = false; say('Watch your swing', `It will stop at ${stops.length === 1 ? 'the one thing' : 'the two things'} to work on.`, ''); $('tstop').focus({ preventScroll: true });
+  await go(from); await wait(900);
+  for (const p of stops) {
+    if (state.tour !== me) return; me.show = null; zoom(); await playTo(time(p), me); if (state.tour !== me) return;
+    const t = await go(time(p)); if (state.tour !== me) return;
+    if (t != null) { me.show = p.show; draw(); zoom(p.show, t); }
+    say(p.title, p.see, 'Next'); await tap(); if (state.tour !== me) return;
+  }
+  me.show = null; zoom(); say('', '', ''); $('tour').hidden = true; draw(); await playTo(m.finish, me); if (state.tour !== me) return;
+  $('tour').hidden = false; say(`Work on this first: ${picks[0].drill}`, picks[0].steps.join(' '), 'Watch again'); await tap(); if (state.tour === me) { endTour(); $('tgo').click(); }
+};
+$('tnext').onclick = e => { e.stopPropagation(); const f = state.tour?.next; if (f) { state.tour.next = null; f(); } };
+$('tstop').onclick = e => { e.stopPropagation(); endTour(); };
+$('tour').onclick = e => e.stopPropagation();
+function goTo(n) { endTour(); state.pick = n; v.pause(); v.currentTime = Math.min(v.duration, state.marks[n] + 0.4 / state.fps); showMarks(); }
 const at = n => Math.abs(state.shown - state.marks[n]) < 0.6 / state.fps;
 function showPick() {
   if (!state.marks || $('meas').hidden) return;
@@ -362,7 +406,9 @@ function rows(r) {
       ['Lead arm bend', `${five(r.arm.top)}\u00b0`, `At the top: ${arm(r.arm.top)}. At impact: ${arm(r.arm.impact)}.`, r.arm.sure]);
   } else {
     const c = r.spine.impact - r.spine.setup;
-    out.push(['Spine angle at setup', d(r.spine.setup), 'Forward tilt from upright', r.spine.sure],
+    const rm = r.room.impact - r.room.setup;
+    out.push(['Hand room', Math.abs(rm) < 0.5 ? 'Steady' : `${inches(rm)} ${rm > 0 ? 'more' : 'less'}`, `Gap from back knee to hands: ${inches(r.room.setup)} at setup, ${inches(r.room.impact)} at impact.`, r.room.sure],
+      ['Spine angle at setup', d(r.spine.setup), 'Forward tilt from upright', r.spine.sure],
       ['Posture change', d(Math.abs(c)), `From setup to impact: ${Math.abs(c) < 2 ? 'almost none' : c < 0 ? 'you stood up' : 'you bent over more'}. Tilt was ${d(r.spine.top)} at the top and ${d(r.spine.impact)} at impact.`, r.spine.sure],
       [`Hips ${r.toBall.impact < -0.5 ? 'away from' : 'toward'} the ball`, Math.abs(r.toBall.impact) < 0.5 ? 'Steady' : inches(r.toBall.impact), `At the top: ${shift(r.toBall.top, 'toward the ball', 'away from it')}. At impact: ${shift(r.toBall.impact, 'toward the ball', 'away from it')}.`, r.toBall.sure]);
   }
@@ -370,6 +416,7 @@ function rows(r) {
   return out;
 }
 function showNumbers() {
+  endTour();
   if (!state.marks || $('meas').hidden) return;
   showMarks();
   const ready = state.found || S.NAMES.slice(0, 3).every(n => state.touched?.has(n));
@@ -412,6 +459,7 @@ $('castb').onclick = async () => {
   showCast(); await castFrame();
 };
 async function castFrame() {
+  endTour();
   const k = state.cast, s = k.steps[k.now]; v.pause(); state.busy = true; let t = null; try { t = await reach(s.t); } catch {} state.busy = false;
   if (state.cast !== k) return;
   if (t == null) { $('castq').textContent = 'That frame did not load. Try the next or previous one.'; return; }
@@ -486,7 +534,7 @@ function showKeep() {
   $('kgo').textContent = state.savedId ? 'Update saved swing' : 'Save swing'; if (!state.savedId) $('kmsg').textContent = ''; $('kvs').textContent = state.file ? `(${mb(state.file.size)})` : '';
 }
 $('kgo').onclick = async () => {
-  if (state.busy || !state.result) return;
+  if (state.busy || !state.result) return; endTour();
   const view = set.view, noSetup = state.unsure.includes('setup') && !state.touched.has('setup'), pics = {}, load = state.load, marks = { ...state.marks }, r = state.result, p = state.advice?.picks?.[0];
   v.pause(); state.busy = true; $('kgo').disabled = true; $('kmsg').textContent = 'Saving';
   try {

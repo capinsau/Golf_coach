@@ -12,6 +12,8 @@ Swing tracker, positions and measurements, coaching, and saved swings. Runs enti
 - `wrangler.jsonc`: Cloudflare settings; every push to `main` redeploys once the repository is connected there
 - `npm test`: unit tests
 
+"Show me on the video" replays the swing and stops, zoomed in, at each thing to work on. The hand-room check (down the line) compares the gap from the back knee to the hands at setup and impact.
+
 The casting check (face-on only) asks the golfer to mark the club shaft on two or three frames.
 
 Saved swings live in the browser's IndexedDB, with a JSON backup file. Videos are kept only if asked, with their tracking, and are not in the backup. There is no in-app recording: browsers cannot film at 240 frames a second.

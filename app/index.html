@@ -20,7 +20,8 @@ main{display:grid;gap:24px;padding-bottom:56px}
 .stage{background:var(--field);color:#fff;display:grid;place-items:center;padding:16px 0}
 .box{position:relative;line-height:0;touch-action:manipulation}
 .box video,.box canvas{position:absolute;inset:0;width:100%;height:100%}
-.box canvas{pointer-events:none}
+.box canvas{pointer-events:none}.box{overflow:hidden}.box video,.box canvas{transform-origin:0 0;transition:transform .5s ease}@media(prefers-reduced-motion:reduce){.box video,.box canvas{transition:none}}
+#tour{position:absolute;inset:auto 0 0;background:rgba(8,24,14,.9);color:#fff;padding:12px 14px;line-height:1.35;display:grid;gap:10px}#tour strong{font:700 20px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif}#tour p{margin-top:4px;font-size:16px}#tour button{color:#fff;border-color:rgba(255,255,255,.5)}#tour #tnext{background:#d9f25c;border-color:#d9f25c;color:#122117}
 .guide{display:flex;flex-wrap:wrap;gap:8px 32px;align-items:center;justify-content:center;padding:8px 16px;max-width:900px}
 .guide svg{width:300px;max-width:100%;height:auto}.guide div{flex:1 1 280px;max-width:420px}
 .guide ul{margin:10px 0 0;padding-left:20px}
@@ -82,7 +83,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
     <svg viewBox="0 0 300 260" role="img" aria-labelledby="gt"><title id="gt">Where to put the phone, seen from above</title><g id="plan"></g></svg>
     <div><h2 id="gh"></h2><ul id="gl"></ul></div>
   </div>
-  <div class="box" id="box" hidden><video id="v" muted playsinline preload="auto"></video><canvas id="c"></canvas></div>
+  <div class="box" id="box" hidden><video id="v" muted playsinline preload="auto"></video><canvas id="c"></canvas>
+    <div id="tour" hidden><div aria-live="polite"><strong id="tt"></strong><p id="tp"></p></div><div class="row"><button id="tnext">Next</button><button id="tstop">Close</button></div></div></div>
 </section>
 <main>
   <section class="stack" id="play" hidden aria-label="Playback">
@@ -96,6 +98,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   <section class="stack" id="busy" hidden aria-live="polite"><p id="bmsg"></p><progress id="bar" max="1" value="0"></progress><div><button id="stop">Stop</button></div></section>
   <section class="stack" id="coach" hidden>
     <h2 id="ch"></h2><p id="cp"></p>
+    <div id="tourgo" hidden><button id="tgo" class="main">Show me on the video</button></div>
     <div id="tipsets"></div>
     <div id="goodbox"><h2 style="margin-bottom:8px">What is working</h2><ul id="good"></ul></div>
     <p class="note" id="cnote"></p>

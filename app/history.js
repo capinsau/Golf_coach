@@ -14,6 +14,7 @@
     { id: 'hipsImpact', name: 'Hips, impact', view: 'face', get: r => r.hips?.sure ? r.hips.impact : null, setup: true, goal: [1, null], noise: 0.8, show: tgt, aim: '1 in or more forward' },
     { id: 'posture', name: 'Posture change', view: 'dtl', get: r => r.spine?.sure ? r.spine.impact - r.spine.setup : null, setup: true, goal: [-8, 10], noise: 4, show: x => Math.abs(x) < 0.5 ? '0\u00b0' : `${Math.abs(Math.round(x))}\u00b0 ${x > 0 ? 'lower' : 'taller'}`, aim: 'under 8\u00b0 taller' },
     { id: 'toBall', name: 'Hips toward ball', view: 'dtl', get: r => r.toBall?.sure ? r.toBall.impact : null, setup: true, goal: [null, 1.5], noise: 0.8, show: x => inch(x, 'in', 'out'), aim: 'under 1.5 in' },
+    { id: 'room', name: 'Hand room change', view: 'dtl', get: r => r.room?.sure ? r.room.impact - r.room.setup : null, setup: true, goal: [-1.5, null], noise: 1, show: x => inch(x, 'more', 'less'), aim: 'under 1.5 in less' },
     { id: 'shoulders', name: 'Shoulder turn', get: r => r.shoulderTurn, setup: true, goal: [50, null], noise: 15, show: x => `${Math.round(x / 5) * 5}\u00b0`, aim: '50\u00b0 or more (rough)' }
   ];
   const forView = view => METRICS.filter(m => !m.view || m.view === view);

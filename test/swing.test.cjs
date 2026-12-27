@@ -58,3 +58,9 @@ test('casting moments run in order, and the last needs slow motion', () => {
   const f = golfer(), m = W.find(f, A), s = W.castTimes(f, m, { hand: 'right', slow: 1, fps: 120 }), n = W.castTimes(f, m, { hand: 'right', slow: 1, fps: 30 });
   assert.ok(s.top < s.level && s.level < s.late && s.late < m.impact); assert.equal(n.late, undefined);
 });
+test('hand room is the gap from back knee to hands, toward the ball, for either hand', () => {
+  const pose = (wx, kx, flip) => { const p = Array.from({ length: 33 }, () => [.4, .5, 1]); const at = { 7: [.45, .2], 8: [.45, .2], 11: [.45, .3], 12: [.45, .3], 13: [.46, .4], 14: [.46, .4], 15: [wx, .5], 16: [wx, .5], 23: [.35, .5], 24: [.35, .5], 25: [kx, .7], 26: [kx, .7], 27: [.38, .9], 28: [.38, .9] };
+    for (const i in at) p[i] = [flip ? 1 - at[i][0] : at[i][0], at[i][1], 1]; return p; };
+  const run = flip => { const f = Array.from({ length: 61 }, (_, i) => ({ t: i / 30, p: i > 45 ? pose(.5, .46, flip) : pose(.55, .42, flip) })); return W.measure(f, { setup: .2, top: 1, impact: 1.8, finish: 1.95 }, { view: 'dtl', hand: flip ? 'left' : 'right', aspect: A, height: 70, slow: 1 }).room; };
+  const r = run(false), l = run(true); assert.ok(r.sure && r.setup > 0 && r.knee > 0); near(r.impact / r.setup, .04 / .13, .02, 'ratio'); near(l.impact, r.impact, .01, 'left-hander'); 
+});
