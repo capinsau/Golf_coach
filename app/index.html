@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Golf swing coach</title>
-<meta name="claude:search" content="A golf swing video analyzer. You choose a swing video, it draws a skeleton over the golfer's body, finds setup, top, impact and finish, measures tempo, posture and sway, suggests one or two things to work on with a drill for each, and has a casting check where you mark the club shaft. Swings can be saved on the device, compared side by side and charted over time. You can step through frame by frame. A deep green video stage sits over white controls. Also called a swing tracker or golf pose tracker.">
+<meta name="claude:search" content="A golf swing video analyzer. You choose a swing video, it draws a skeleton over the golfer's body, finds setup, top, impact and finish, measures tempo, posture and sway, shows a 3D figure you can turn, suggests one or two things to work on with a drill for each, and has a casting check where you mark the club shaft. Swings can be saved on the device, compared side by side and charted over time. You can step through frame by frame. A deep green video stage sits over white controls. Also called a swing tracker or golf pose tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="apple-mobile-web-app-title" content="Swing coach"><meta name="theme-color" content="#14502d">
@@ -20,6 +20,7 @@ main{display:grid;gap:24px;padding-bottom:56px}
 .stage{background:var(--field);color:#fff;display:grid;place-items:center;padding:16px 0}
 .box{position:relative;line-height:0;touch-action:manipulation}
 .box video,.box canvas{position:absolute;inset:0;width:100%;height:100%}
+.stage.two{grid-template-columns:auto auto;justify-content:center;gap:12px 8px}.stage.two #figbar,.stage.two .guide{grid-column:1/-1}.stage.stack3{gap:12px}#fig{display:block;touch-action:pan-y;cursor:grab;border-radius:6px;background:#0e3b21}#figbar{padding:0 12px;display:grid;gap:8px;justify-items:center;text-align:center}#figbar .row{justify-content:center}#figbar button{color:#fff;border-color:rgba(255,255,255,.45)}#figbar button[aria-pressed=true]{background:#d9f25c;border-color:#d9f25c;color:#122117}#figbar p{font-size:15px;color:#d5e3d8}
 .box canvas{pointer-events:none}.box{overflow:hidden}.box video,.box canvas{transform-origin:0 0;transition:transform .5s ease}@media(prefers-reduced-motion:reduce){.box video,.box canvas{transition:none}}
 #tour{position:absolute;inset:auto 0 0;background:rgba(8,24,14,.9);color:#fff;padding:12px 14px;line-height:1.35;display:grid;gap:10px}#tour strong{font:700 20px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif}#tour p{margin-top:4px;font-size:16px}#tour button{color:#fff;border-color:rgba(255,255,255,.5)}#tour #tnext{background:#d9f25c;border-color:#d9f25c;color:#122117}
 .guide{display:flex;flex-wrap:wrap;gap:8px 32px;align-items:center;justify-content:center;padding:8px 16px;max-width:900px}
@@ -85,13 +86,15 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   </div>
   <div class="box" id="box" hidden><video id="v" muted playsinline preload="auto"></video><canvas id="c"></canvas>
     <div id="tour" hidden><div aria-live="polite"><strong id="tt"></strong><p id="tp"></p></div><div class="row"><button id="tnext">Next</button><button id="tstop">Close</button></div></div></div>
+  <canvas id="fig" tabindex="0" role="img" aria-label="3D figure of the golfer. Drag, or use the left and right arrow keys, to turn it." hidden></canvas>
+  <div id="figbar" hidden><div class="row" id="figv"><button data-v="face">Face-on</button><button data-v="dtl">Down the line</button><button data-v="up">From above</button></div><p id="fign"></p></div>
 </section>
 <main>
   <section class="stack" id="play" hidden aria-label="Playback">
     <div><input type="range" id="scrub" min="0" max="1000" value="0" step="1" aria-label="Position in video"><div id="marks" aria-hidden="true"></div><div class="time"><span id="now">0.00 s</span><span id="range"></span></div></div>
     <div class="row"><button id="back" aria-label="Back one frame">&minus;1 frame</button><button id="pp" class="main" style="min-width:92px">Play</button><button id="fwd" aria-label="Forward one frame">+1 frame</button></div>
     <div class="row"><div class="seg" role="radiogroup" aria-label="Speed" id="speeds"></div></div>
-    <div class="row"><button id="tBody" aria-pressed="true">Skeleton</button><button id="tPath" aria-pressed="true">Hand path</button></div>
+    <div class="row"><button id="tBody" aria-pressed="true">Skeleton</button><button id="tPath" aria-pressed="true">Hand path</button><button id="t3d" aria-pressed="false" hidden>3D figure</button></div>
     <div class="key" id="key"><span><i style="--c:#ff5a4f"></i>Lead arm</span><span><i style="--c:#3fc6ff"></i>Trail arm</span><span><i style="--c:#d9f25c"></i>Hand path</span><span><i class="g"></i>Hidden, so a guess</span></div>
   </section>
   <p id="err" role="alert" hidden></p>
@@ -164,5 +167,5 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
       <div class="row"><button id="bout">Save backup file</button><input class="vh" type="file" id="bin" accept=".json,application/json"><label class="file" for="bin" style="background:transparent;color:var(--ink);border-color:var(--line)">Restore from backup</label></div><p id="bmsg2" role="status"></p></div>
   </section>
 </main>
-<script src="tracking.js"></script><script src="swing.js"></script><script src="coach.js"></script><script src="history.js"></script><script type="module" src="app.js"></script>
+<script src="tracking.js"></script><script src="swing.js"></script><script src="coach.js"></script><script src="history.js"></script><script src="figure.js"></script><script type="module" src="app.js"></script>
 </body></html>

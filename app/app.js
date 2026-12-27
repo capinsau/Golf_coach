@@ -4,7 +4,7 @@ import { FilesetResolver, PoseLandmarker } from './lib/vision_bundle.js';
 const send = globalThis.fetch.bind(globalThis);
 globalThis.fetch = (u, o) => /odml\.pa\.googleapis\.com/.test(u?.url ?? u) ? Promise.resolve(new Response('')) : send(u, o);
 
-const T = globalThis.Tracking, S = globalThis.Swing, C = globalThis.Coach, H = globalThis.History, $ = id => document.getElementById(id);
+const T = globalThis.Tracking, S = globalThis.Swing, C = globalThis.Coach, H = globalThis.History, F = globalThis.Figure, $ = id => document.getElementById(id);
 const v = $('v'), c = $('c'), g = c.getContext('2d');
 const MAX_FRAMES = 700;
 const RED = '#ff5a4f', BLUE = '#3fc6ff', LIME = '#d9f25c';
@@ -25,6 +25,7 @@ $('speeds').innerHTML = seg('speed', [['1', 'Full'], ['0.5', '½'], ['0.25', '¼
 $('sets').addEventListener('change', e => {
   set[e.target.name] = e.target.value; if (state.mine && e.target.name === 'model') state.mine.model = set.model;
   if (e.target.name === 'hand') state.cast = null;
+  if (/hand|view/.test(e.target.name)) view3.yaw = view3.pitch = 0;
   save(); guide(); draw(); if (state.frames.length) { showReport(); showNumbers(); }
 });
 
@@ -55,12 +56,40 @@ function guide() {
 const LINES = [[11, 12], [23, 24], [11, 23], [12, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
 function fit() {
   if (!v.videoWidth) return;
-  const r = v.videoWidth / v.videoHeight, w = Math.min(document.documentElement.clientWidth, 1000, Math.max(260, innerHeight * 0.62) * r);
+  const r = v.videoWidth / v.videoHeight, full = Math.min(document.documentElement.clientWidth, 1000), on = threeOn(), two = on && r < 0.8; // upright videos leave room for the figure beside them
+  const w = Math.min(two ? (full - 24) / 2 : full, Math.max(260, innerHeight * 0.62) * r), fh = two ? w / r : Math.min(full * 0.9, innerHeight * 0.5), fw = two ? w : Math.min(full - 24, fh);
+  $('box').parentElement.classList.toggle('two', two); $('box').parentElement.classList.toggle('stack3', on && !two); $('fig').hidden = $('figbar').hidden = !on;
   $('box').style.width = w + 'px'; $('box').style.height = w / r + 'px';
   const d = Math.min(devicePixelRatio || 1, 3); c.width = Math.round(w * d); c.height = Math.round(w / r * d);
+  $('fig').style.width = fw + 'px'; $('fig').style.height = fh + 'px'; $('fig').width = Math.round(fw * d); $('fig').height = Math.round(fh * d);
   draw();
 }
-function draw() { g.clearRect(0, 0, c.width, c.height); paint(g, c.width, c.height, state.shown, state); if (state.tour?.show) mark(g, c.width, c.height, state.tour.show, state.shown); }
+// ---- 3D figure
+const view3 = { on: true, yaw: 0, pitch: 0 }; try { view3.on = localStorage.getItem('swing-3d') !== 'off'; } catch {}
+let model3 = null, key3 = [];
+const has3 = () => state.frames.length > 2 && !state.busy && state.steadied && !!state.marks, threeOn = () => view3.on && !state.tour && has3() && !!get3();
+function get3() {
+  const key = [state.frames, state.slow, state.marks?.setup, set.view]; if (key.some((x, i) => x !== key3[i])) { key3 = key; model3 = F.build(state.frames, { aspect: aspect(), slow: state.slow || 1, setup: state.marks?.setup, view: set.view }); }
+  return model3;
+}
+function draw3() {
+  if ($('fig').hidden) return;
+  F.paint($('fig').getContext('2d'), $('fig').width, $('fig').height, get3(), get3() && F.at(get3(), state.shown, 0.15), { ...view3, hand: set.hand, filmed: set.view, now: state.shown, dpr: Math.min(devicePixelRatio || 1, 3), colors: { lead: RED, trail: BLUE, path: LIME } });
+  const up = view3.pitch > 1.5, is = n => up ? n === 'up' : view3.pitch === 0 && n !== 'up' && Math.abs(view3.yaw - F.turnFor(set.view, n, set.hand)) < 0.01;
+  for (const b of $('figv').children) b.setAttribute('aria-pressed', is(b.dataset.v));
+  $('fign').textContent = up ? 'Yellow line: shoulders. White line: hips.' : is(set.view) ? 'Drag to turn it.' : 'Depth is a guess from one camera, so this side is rough.';
+}
+function show3() { $('t3d').hidden = !has3() || !get3(); $('t3d').setAttribute('aria-pressed', view3.on); fit(); }
+$('t3d').onclick = () => { view3.on = !view3.on; try { localStorage.setItem('swing-3d', view3.on ? 'on' : 'off'); } catch {} show3(); };
+$('figv').onclick = e => { const n = e.target.dataset.v; if (!n) return; view3.pitch = n === 'up' ? Math.PI / 2 : 0; view3.yaw = F.turnFor(set.view, n === 'up' ? 'face' : n, set.hand); draw3(); };
+$('fig').onpointerdown = e => { $('fig').setPointerCapture(e.pointerId); view3.drag = [e.clientX, e.clientY]; };
+$('fig').onpointermove = e => {
+  if (!view3.drag) return; const [x, y] = view3.drag; view3.drag = [e.clientX, e.clientY]; view3.yaw -= (e.clientX - x) * 0.012;
+  if (e.pointerType === 'mouse') view3.pitch = Math.min(Math.PI / 2, Math.max(0, view3.pitch + (e.clientY - y) * 0.01)); draw3();
+};
+$('fig').onpointerup = $('fig').onpointercancel = () => view3.drag = null;
+$('fig').onkeydown = e => { const s = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (s) { e.preventDefault(); e.stopPropagation(); view3.yaw += s * 0.15; draw3(); } };
+function draw() { g.clearRect(0, 0, c.width, c.height); paint(g, c.width, c.height, state.shown, state); if (state.tour?.show) mark(g, c.width, c.height, state.tour.show, state.shown); draw3(); }
 // opt: {body, path}
 function paint(g, W, H, now, opt) {
   const u = Math.max(2, Math.min(W, H) / 130), f = state.frames;
@@ -163,7 +192,7 @@ async function openVideo(file, kept) {
   if (state.url) URL.revokeObjectURL(state.url);
   $('marks').textContent = '';
   Object.assign(state, { frames: [], marks: null, url: URL.createObjectURL(file), shown: 0 });
-  for (const id of ['play', 'rep', 'meas', 'coach', 'cast', 'keep', 'trim', 'box']) $(id).hidden = true;
+  for (const id of ['play', 'rep', 'meas', 'coach', 'cast', 'keep', 'trim', 'box', 'fig', 'figbar', 't3d']) $(id).hidden = true; view3.yaw = view3.pitch = 0;
   $('guide').hidden = false; draw();
   try {
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; v.src = state.url; v.load(); setTimeout(no, 20000); });
@@ -349,7 +378,7 @@ function zoom(show, t) {
   }
   v.style.transform = c.style.transform = css;
 }
-function endTour() { if (!state.tour) return; state.tour.next?.(); state.tour = null; v.pause(); $('tour').hidden = true; zoom(); draw(); }
+function endTour() { if (!state.tour) return; state.tour.next?.(); state.tour = null; v.pause(); $('tour').hidden = true; zoom(); fit(); }
 function say(title, text, next) { $('tt').textContent = title; $('tp').textContent = text; $('tnext').textContent = next; $('tnext').hidden = !next; }
 async function playTo(t, me) {
   v.playbackRate = me.rate; try { await v.play(); } catch {}
@@ -362,7 +391,7 @@ $('tgo').onclick = async () => {
   const time = p => p.at === 'level' ? state.cast.steps.level.t : state.marks[p.at], stops = [...picks].sort((a, b) => time(a) - time(b)), m = state.marks, from = Math.max(state.from, m.setup);
   const me = state.tour = { rate: Math.min(2, Math.max(0.25, (m.impact - from) / 4)) }, go = async t => { state.busy = true; let x = null; try { x = await reach(t); } catch {} state.busy = false; if (state.tour === me) show(x ?? t); return x; };
   const tap = () => new Promise(ok => me.next = ok);
-  $('box').parentElement.scrollIntoView({ block: 'start' }); $('tour').hidden = false; say('Watch your swing', `It will stop at ${stops.length === 1 ? 'the one thing' : 'the two things'} to work on.`, ''); $('tstop').focus({ preventScroll: true });
+  fit(); $('box').parentElement.scrollIntoView({ block: 'start' }); $('tour').hidden = false; say('Watch your swing', `It will stop at ${stops.length === 1 ? 'the one thing' : 'the two things'} to work on.`, ''); $('tstop').focus({ preventScroll: true });
   await go(from); await wait(900);
   for (const p of stops) {
     if (state.tour !== me) return; me.show = null; zoom(); await playTo(time(p), me); if (state.tour !== me) return;
@@ -426,7 +455,7 @@ function showNumbers() {
   const r = ready ? S.measure(state.frames, state.marks, { view: set.view, hand: set.hand, aspect: aspect(), height: set.height, slow: state.slow }) : null;
   if (r) r.noImpact = r.lost && !state.touched.has('impact');
   if (r && state.cast?.done) r.cast = state.cast.done;
-  state.result = r; showCoach(r, ready); showCast(); showKeep();
+  state.result = r; show3(); showCoach(r, ready); showCast(); showKeep();
   $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure]) => `<div><dt>${n}</dt><dd class="big">${big}</dd><dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd></div>`).join('') : '';
   const w = !ready ? 'Set setup, top and impact to see your numbers.' : !r ? 'These positions need to run in order, setup, then top, then impact, on frames with a skeleton.'
     : r.wrongView ? `This looks like a ${set.view === 'face' ? 'down-the-line' : 'face-on'} video. Change the camera angle below, or these numbers will be wrong.`
