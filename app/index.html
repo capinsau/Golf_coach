@@ -1,110 +1,141 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Golf swing coach</title>
-<meta name="claude:search" content="A golf swing video analyzer. You choose a swing video, it draws a skeleton over the golfer's body, finds setup, top, impact and finish, measures tempo, posture and sway, shows a 3D figure you can turn, suggests one or two things to work on with a drill for each, and has a casting check where you mark the club shaft. Swings can be saved on the device, played side by side in step, compared and charted over time. You can step through frame by frame. A deep green video stage sits over white controls. Also called a swing tracker or golf pose tracker.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:search" content="A golf swing video analyzer. You choose a swing video, it draws a skeleton over the golfer's body, finds setup, top, impact and finish, measures tempo, posture and sway, shows a 3D figure you can turn, suggests one or two things to work on with a drill for each, and has a casting check where you mark the club shaft. Swings can be saved on the device, played side by side in step, compared and charted over time. You can step through frame by frame. A dark video viewer sits beside white panels with tabs for the video, coaching, numbers and saved swings. Also called a swing tracker or golf pose tracker.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-180.png">
-<meta name="apple-mobile-web-app-title" content="Swing coach"><meta name="theme-color" content="#14502d">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@700&display=swap">
+<meta name="apple-mobile-web-app-title" content="Swing coach"><meta name="theme-color" content="#171d1a">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1a11);--ink:light-dark(#122117,#eef5ef);--soft:light-dark(#4b5c50,#a9bbad);--line:light-dark(#c9d5cb,#35503d);--field:#14502d;--key:light-dark(#14502d,#d9f25c);--onkey:light-dark(#fff,#122117);--flag:light-dark(#c8201c,#ff8078)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111613);--panel:light-dark(#f3f5f3,#1a211d);--ink:light-dark(#141a16,#edf2ee);--soft:light-dark(#566059,#a3afa7);--line:light-dark(#dde2de,#303a34);--field:#171d1a;--key:light-dark(#17663d,#6cd19a);--onkey:light-dark(#fff,#0c1a12);--flag:light-dark(#b3261e,#ff8f86);--raise:light-dark(#fff,#37433c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif;font-weight:700;line-height:1.05;margin:0}
-h1{font-size:34px}h2{font-size:24px}p{margin:0;max-width:66ch}
-header,main{max-width:1000px;margin:auto;padding:20px max(16px,4vw)}
-header p{color:var(--soft);margin-top:6px}
-main{display:grid;gap:24px;padding-bottom:56px}
-.stage{background:var(--field);color:#fff;display:grid;place-items:center;padding:16px 0}
-.box{position:relative;line-height:0;touch-action:manipulation}
-.box video,.box canvas{position:absolute;inset:0;width:100%;height:100%}
-.stage.two{grid-template-columns:auto auto;justify-content:center;gap:12px 8px}.stage.two #figbar,.stage.two .guide{grid-column:1/-1}.stage.stack3{gap:12px}#fig{display:block;touch-action:pan-y;cursor:grab;border-radius:6px;background:#0e3b21}#figbar{padding:0 12px;display:grid;gap:8px;justify-items:center;text-align:center}#figbar .row{justify-content:center}#figbar button{color:#fff;border-color:rgba(255,255,255,.45)}#figbar button[aria-pressed=true]{background:#d9f25c;border-color:#d9f25c;color:#122117}#figbar p{font-size:15px;color:#d5e3d8}
-.box canvas{pointer-events:none}.box{overflow:hidden}.box video,.box canvas{transform-origin:0 0;transition:transform .5s ease}@media(prefers-reduced-motion:reduce){.box video,.box canvas{transition:none}}
-#tour{position:absolute;inset:auto 0 0;background:rgba(8,24,14,.9);color:#fff;padding:12px 14px;line-height:1.35;display:grid;gap:10px}#tour strong{font:700 20px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif}#tour p{margin-top:4px;font-size:16px}#tour button{color:#fff;border-color:rgba(255,255,255,.5)}#tour #tnext{background:#d9f25c;border-color:#d9f25c;color:#122117}
-.guide{display:flex;flex-wrap:wrap;gap:8px 32px;align-items:center;justify-content:center;padding:8px 16px;max-width:900px}
-.guide svg{width:300px;max-width:100%;height:auto}.guide div{flex:1 1 280px;max-width:420px}
-.guide ul{margin:10px 0 0;padding-left:20px}
-.sets{display:flex;flex-wrap:wrap;gap:16px 28px}
-fieldset{border:0;margin:0;padding:0}legend{padding:0 0 6px;font-weight:600}
-.seg{display:flex;flex-wrap:wrap;gap:6px}
-.seg label{position:relative;cursor:pointer}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{font-weight:700;line-height:1.2;letter-spacing:-.012em;margin:0}h1{font-size:18px}h2{font-size:22px}h3{font-size:18px}h4{font-size:16px}
+p{margin:0;max-width:66ch}
+.bar{background:var(--field);color:#fff;display:flex;align-items:center;gap:12px;padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));border-bottom:1px solid #2b342f}.bar h1{flex:1}.bar svg{flex:none}
+.work{display:grid}
+.viewer{background:var(--field);color:#fff;align-content:start;display:grid;padding-bottom:18px;color-scheme:dark;--ink:#fff;--soft:#a9b5ad;--line:#3a453f;--key:#fff;--onkey:#171d1a;--panel:#232b27;--raise:#46524b;--flag:#ff9d94}
+.stage{display:grid;place-items:center;padding:12px 0}
+.box{position:relative;line-height:0;touch-action:manipulation;overflow:hidden;border-radius:6px}
+.box video,.box canvas{position:absolute;inset:0;width:100%;height:100%;transform-origin:0 0;transition:transform .5s ease}.box canvas{pointer-events:none}@media(prefers-reduced-motion:reduce){.box video,.box canvas{transition:none}}
+.stage.two{grid-template-columns:auto auto;justify-content:center;gap:10px 8px}.stage.two #figbar,.stage.two .guide{grid-column:1/-1}.stage.stack3{gap:12px}
+#fig,#sfig{display:block;touch-action:pan-y;cursor:grab;border-radius:6px;background:#242d28}
+#figbar{padding:0 12px;display:grid;gap:6px;justify-items:center;text-align:center}#figbar p{font-size:14px;color:var(--soft)}
+#tour{position:absolute;inset:auto 0 0;background:rgba(16,21,18,.92);color:#fff;padding:14px;line-height:1.4;display:grid;gap:10px}#tour strong{font-size:18px;line-height:1.2;display:block}#tour p{margin-top:4px;font-size:15px}#tour #tnext{background:#fff;border-color:#fff;color:#171d1a}
+.guide{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center;justify-content:center;padding:12px 16px 20px;max-width:900px}
+.guide svg{width:280px;max-width:100%;height:auto}.guide>div{flex:1 1 280px;max-width:420px}.guide h2{font-size:26px}
+.guide ul{margin:12px 0 20px;padding-left:20px;color:#cfd8d2}.guide li{margin:4px 0}.guide .note{margin-top:10px;font-size:15px}
+#play,#busy{padding:0 16px;width:100%;max-width:680px;margin:auto}#play{gap:10px}#busy{padding-block:12px}
+.trans{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.side{container-type:inline-size}
+#tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;padding:0 max(8px,env(safe-area-inset-left))}
+#tabs button{flex:1;border:0;border-radius:0;min-height:52px;padding:8px 6px;color:var(--soft);background:none;font-size:15px;white-space:nowrap;border-bottom:3px solid transparent;border-top:3px solid transparent}#tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--key)}
+main{padding:24px 16px 64px;max-width:760px;margin:auto}.panel{display:grid;gap:32px}
+#err{color:var(--flag);font-weight:600;padding:12px 16px 0;max-width:760px;margin:auto}
+body[data-tab=swings] .viewer{display:none}body[data-tab=swings] main{max-width:1160px}
+#fixrow{display:none}body[data-tab=numbers] #fixrow{display:flex}
+@media(min-width:980px){.work{grid-template-columns:minmax(0,1.2fr) minmax(400px,1fr);min-height:calc(100vh - 65px)}.viewer{position:sticky;top:0;align-self:start;min-height:100vh;max-height:100vh;overflow:auto}.viewer:has(#guide:not([hidden])){align-content:center}main{padding:28px 32px 72px}#tabs{padding:0 24px}body[data-tab=swings] .work{grid-template-columns:minmax(0,1fr)}body[data-tab=swings] #tabs{justify-content:center}body[data-tab=swings] #tabs button{flex:0 1 150px}}
+.sets{display:flex;flex-wrap:wrap;gap:18px 28px}
+fieldset{border:0;margin:0;padding:0}legend,.lab{display:block;padding:0 0 6px;font-weight:600;font-size:15px}
+.seg{display:inline-flex;max-width:100%;background:var(--panel);border-radius:9px;padding:3px;gap:2px}
+.seg label{position:relative;cursor:pointer;flex:1 1 auto}
 .seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
-.seg span,button,.file{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1.5px solid var(--line);border-radius:6px;background:transparent;color:var(--ink);font:500 16px/1.2 Barlow,system-ui,sans-serif;cursor:pointer}
-.seg input:checked+span,button[aria-pressed=true]{border-color:var(--key);background:var(--key);color:var(--onkey)}
-.main,.file{background:var(--key);border-color:var(--key);color:var(--onkey);font-weight:600}
-button:disabled{opacity:.45;cursor:default}
-:focus-visible,.seg input:focus-visible+span,input:focus-visible+.file{outline:3px solid var(--flag);outline-offset:2px}
+.seg span{display:flex;align-items:center;justify-content:center;min-height:40px;padding:6px 14px;border-radius:7px;font-weight:600;font-size:15px;line-height:1.2;color:var(--soft);text-align:center;white-space:nowrap}
+.seg input:checked+span{background:var(--raise);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.16)}
+button,.file{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font:600 15px/1.2 "Hanken Grotesk",system-ui,sans-serif;cursor:pointer}
+button:not(:disabled):hover,.file:hover{border-color:var(--soft)}
+.main,.main:not(:disabled):hover{background:var(--key);border-color:var(--key);color:var(--onkey)}
+.ic{width:44px;padding:0}.ic.play{width:52px;height:52px;border-radius:50%}
+.tog{min-height:40px;padding:6px 12px;gap:8px;color:var(--soft)}.tog::before{content:"";width:9px;height:9px;border-radius:50%;border:1.5px solid var(--soft)}.tog[aria-pressed=true]{color:var(--ink);border-color:var(--soft)}.tog[aria-pressed=true]::before{background:var(--ink);border-color:var(--ink)}
+.views button{min-height:40px;padding:6px 12px}.views button[aria-pressed=true]{background:var(--panel);border-color:var(--ink)}#cbri[aria-pressed=true]{background:var(--raise)}
+button:disabled{opacity:.42;cursor:default}
+:focus-visible,.seg input:focus-visible+span,input:focus-visible+.file{outline:3px solid var(--key);outline-offset:2px}.bar :focus-visible,.bar input:focus-visible+.file{outline-color:#fff}
+.bar .file{background:#fff;border-color:#fff;color:#171d1a}
 .vh{position:absolute;width:1px;height:1px;opacity:0}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--key)}
-.time{display:flex;justify-content:space-between;color:var(--soft);font-variant-numeric:tabular-nums}
-progress{width:100%;height:12px;accent-color:var(--key)}
-.key{display:flex;flex-wrap:wrap;gap:6px 20px;color:var(--soft)}
-.key i{display:inline-block;width:24px;height:5px;border-radius:3px;margin-right:7px;vertical-align:middle;background:var(--c)}
-.key i.g{background:repeating-linear-gradient(90deg,var(--soft) 0 5px,transparent 5px 9px)}
-.bars{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 3.2em;gap:8px 12px;align-items:center;margin:14px 0}
-.bars b{height:12px;border-radius:3px;background:var(--line);overflow:hidden}.bars b i{display:block;height:100%;background:var(--key)}
-.bars span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--key)}
+.time{display:flex;justify-content:space-between;color:var(--soft);font-size:14px;font-variant-numeric:tabular-nums}
+progress{width:100%;height:8px;accent-color:var(--key)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--soft);font-size:14px}.key i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--c)}.key i.g{background:repeating-linear-gradient(90deg,var(--soft) 0 4px,transparent 4px 7px)}
+.bars{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 3.2em;gap:8px 12px;align-items:center;margin:14px 0;font-size:15px}
+.bars b{height:8px;border-radius:4px;background:var(--panel);overflow:hidden}.bars b i{display:block;height:100%;background:var(--key)}.bars span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}
 #tips{padding-left:20px;margin:12px 0 0;max-width:66ch}#tips li{margin:4px 0}
-#err{color:var(--flag);font-weight:600}
 .stack{display:grid;gap:12px}
-#marks{position:relative;height:16px;margin:-12px 8px 4px}#marks:empty{display:none}#marks i{position:absolute;top:0;width:3px;height:16px;margin-left:-1px;border-radius:2px;background:var(--flag)}
-#pos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#pos button{flex-direction:column;padding:8px 4px;gap:3px}#pos small{font-size:14px;font-variant-numeric:tabular-nums}
-select{min-height:44px;font:500 16px Barlow,system-ui,sans-serif;padding:8px 12px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-.nums{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:4px 32px}
-.nums div{border-top:1.5px solid var(--line);padding:12px 0}.nums dt{font-weight:600}.nums dd{margin:0}
-.nums .big{font:700 30px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif}.nums .sub{color:var(--soft)}
-.note{color:var(--soft)}
-#tipsets{display:grid;gap:28px}#tipsets article{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:16px 28px;align-items:start}
-#tipsets figure{margin:0;background:var(--field);color:#fff}#tipsets canvas{display:block;width:100%;height:auto}#tipsets figcaption{padding:8px 12px;font-size:15px}
-#tipsets h3{font:700 22px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif;margin:0 0 8px}#tipsets p{margin:0 0 10px}#tipsets ol{margin:4px 0 12px;padding-left:22px}#tipsets li{margin:3px 0}
-#castc{display:block;width:100%;max-width:520px;height:auto;cursor:crosshair;touch-action:manipulation}#cast h3{font:700 20px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif;margin:0}
-input[type=text],input[type=date]{min-height:44px;font:500 16px Barlow,system-ui,sans-serif;padding:8px 12px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
-.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;max-width:560px}.fields label{font-weight:600;display:grid;gap:6px}
-#hist{gap:22px;border-top:3px solid var(--field);padding-top:24px}#hist h3{font:700 20px/1.15 "Barlow Semi Condensed",Barlow,system-ui,sans-serif;margin:0}
-.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:620px}.pair label{font-weight:600;display:grid;gap:6px}.pair select{width:100%}
-.pair figure{margin:0;background:var(--field);color:#fff;min-height:120px;display:grid;align-content:space-between}.pair img{display:block;width:100%;height:auto}.pair figcaption{padding:8px 10px;font-size:15px}
-#sboxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:760px}#sboxes figure{margin:0;background:var(--field);color:#fff}#sboxes figcaption{padding:8px 10px;font-size:15px}#sboxes figure:first-child figcaption{border-top:4px solid #ffa62b}#sboxes figure:last-child figcaption{border-top:4px solid #fff}.sbox{position:relative;overflow:hidden;aspect-ratio:3/5;max-height:70vh;width:100%;line-height:0;touch-action:manipulation}.sbox>div{position:absolute}.sbox video,.sbox canvas{position:absolute;inset:0;width:100%;height:100%}#sgo{display:grid;gap:8px;justify-items:start}#smarks{position:relative;height:16px;margin:-12px 8px 0}#smarks i{position:absolute;top:0;width:3px;height:16px;margin-left:-1px;border-radius:2px;background:var(--flag)}#sfig{display:block;width:100%;max-width:480px;height:min(480px,110vw);background:#0e3b21;border-radius:6px;touch-action:pan-y;cursor:grab}
-#cmpt,#trt{border-collapse:collapse;width:100%;max-width:760px}#hist th,#hist td{text-align:start;padding:9px 8px 9px 0;border-top:1.5px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}#hist thead th{border-top:0;color:var(--soft);font-weight:500}#hist tbody th{font-weight:600}
-.better{font-weight:700}.worse{color:var(--flag);font-weight:700}
-#chart{position:relative;max-width:760px}#chart svg{display:block;width:100%;height:220px;overflow:visible}#tip{position:absolute;width:max-content;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 10px;border-radius:5px;font-size:15px;line-height:1.3;max-width:220px}
-#list{list-style:none;margin:0;padding:0;display:grid;gap:0;max-width:760px}#list>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;border-top:1.5px solid var(--line);padding:10px 0}#list .open{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:12px;text-align:start;justify-content:stretch;border:0;padding:0;min-height:72px}#list .open img{display:block;width:54px;height:72px;object-fit:cover}#list small,.check small{display:block;color:var(--soft);font-size:15px;font-weight:400}
-#list .open::after{content:"";width:9px;height:9px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 6px 4px 0}#list .open[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:-4px}
-.det{grid-column:1/-1;padding:6px 0 14px}.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.four figure{margin:0;background:var(--field);color:#fff}.four img{display:block;width:100%;height:auto}.four figcaption{padding:6px 8px;font-size:15px}@media(max-width:600px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.det table{border-collapse:collapse;width:100%}.det h4{font:700 18px/1.2 "Barlow Semi Condensed",Barlow,system-ui,sans-serif;margin:0}.det ol{margin:0;padding-left:20px}
-.check{display:flex;gap:12px;align-items:flex-start;font-weight:600;max-width:560px;cursor:pointer}.check input{width:24px;height:24px;margin:0;flex:none;accent-color:var(--field)}
+#marks,#smarks{position:relative;height:10px;margin:-8px 8px 4px}#marks:empty{display:none}#marks i,#smarks i{position:absolute;top:0;width:2px;height:10px;margin-left:-1px;background:var(--soft)}
+#pos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;background:var(--panel);border-radius:9px;padding:3px}#pos:empty{display:none}#pos button{flex-direction:column;padding:6px 4px;gap:2px;border:0;border-radius:7px;color:var(--soft)}#pos button[aria-pressed=true]{background:var(--raise);color:var(--ink)}#pos small{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+select{padding-inline:8px!important}select,input[type=text],input[type=date]{min-height:44px;font:500 16px "Hanken Grotesk",system-ui,sans-serif;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}input[type=text],input[type=date]{width:100%}
+.nums{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.nums>div{background:var(--panel);border-radius:10px;padding:16px;display:grid;align-content:start;gap:2px}.nums dt{font-weight:600;font-size:15px;color:var(--soft)}.nums dd{margin:0}.nums .big{font-size:30px;font-weight:700;line-height:1.2;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.nums .sub{color:var(--soft);font-size:15px;line-height:1.45}
+.gauge{padding:10px 0 6px;font-size:14px}.gauge>b{display:block;position:relative;height:6px;border-radius:3px;background:var(--line);margin:4px 0 12px}.gauge>b i{position:absolute;inset:0 auto 0 auto;background:var(--key);opacity:.55;border-radius:3px}.gauge>b u{position:absolute;top:-5px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--ink);border:3px solid var(--panel)}.gauge span{display:flex;justify-content:space-between;gap:8px}.gauge .out{color:var(--flag);font-weight:600}.gauge .in{color:var(--key);font-weight:600}
+.note{color:var(--soft);font-size:15px}
+#ch{font-size:26px}
+#tipsets{display:grid;gap:20px}#tipsets article{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:20px;align-items:start;border-top:1px solid var(--line);padding-top:20px}
+#tipsets figure{margin:0;background:var(--field);color:#cfd8d2;border-radius:8px;overflow:hidden}#tipsets canvas{display:block;width:100%;height:auto}#tipsets figcaption{padding:8px 12px;font-size:14px;line-height:1.4}
+#tipsets h3{font-size:20px;margin:0 0 8px}#tipsets p{margin:0 0 10px}.drill{background:var(--panel);border-radius:10px;padding:16px;grid-column:1/-1}.drill ol{margin:6px 0 12px;padding-left:22px}.drill li{margin:4px 0}#tipsets .drill p{margin:0}
+@container(max-width:520px){#tipsets article{grid-template-columns:minmax(0,1fr)}#tipsets figure{max-width:210px}}
+#castc{display:block;width:100%;max-width:520px;height:auto;cursor:crosshair;touch-action:manipulation;border-radius:8px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;max-width:560px}.fields label,.pair label{font-weight:600;font-size:15px;display:grid;gap:6px}
+#hbody,.cols{display:grid;gap:28px}.cols{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:36px 48px;align-items:start}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pair select{width:100%}
+.pair figure,#sboxes figure,.four figure{margin:0;background:var(--field);color:#fff;border-radius:8px;overflow:hidden}.pair figure{min-height:120px;display:grid;align-content:space-between}.pair img,.four img{display:block;width:100%;height:auto}.pair figcaption,#sboxes figcaption{padding:8px 10px;font-size:14px}
+#sboxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#sboxes figcaption{display:flex;align-items:center;gap:8px}#sboxes figcaption::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:#fff}#sboxes figure:first-child figcaption::before{background:#ffa62b}
+.sbox{position:relative;overflow:hidden;aspect-ratio:3/5;max-height:70vh;width:100%;line-height:0;touch-action:manipulation}.sbox>div{position:absolute}.sbox video,.sbox canvas{position:absolute;inset:0;width:100%;height:100%}
+#sgo{display:grid;gap:8px;justify-items:start}#sfig{width:100%;height:min(480px,110vw)}
+#hist table{border-collapse:collapse;width:100%}#hist th,#hist td{text-align:start;padding:10px 8px 10px 0;border-top:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums;font-size:15px}#hist thead th{border-top:0;color:var(--soft);font-weight:500}#hist tbody th{font-weight:600}
+.better{color:var(--key);font-weight:700}.worse{color:var(--flag);font-weight:700}#hist td.better{color:var(--key);font-weight:700}#hist td.worse{color:var(--flag);font-weight:700}
+#chart{position:relative}#chart svg{display:block;width:100%;height:220px;overflow:visible}#tip{position:absolute;width:max-content;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 10px;border-radius:6px;font-size:15px;line-height:1.3;max-width:220px}
+#list{list-style:none;margin:0;padding:0;display:grid;gap:0}#list>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;border-top:1px solid var(--line);padding:10px 0}#list .open{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:12px;text-align:start;justify-content:stretch;border:0;padding:0;min-height:72px}#list .open img{display:block;width:54px;height:72px;object-fit:cover;border-radius:6px}#list small,.check small{display:block;color:var(--soft);font-size:14px;font-weight:400;margin-top:2px}
+#list .open::after{content:"";width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 6px 4px 0}#list .open[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:-4px}
+.det{grid-column:1/-1;padding:6px 0 14px}.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.four figcaption{padding:6px 8px;font-size:14px}@media(max-width:600px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.det ol{margin:0;padding-left:20px}
+.check{display:flex;gap:12px;align-items:flex-start;font-weight:600;max-width:560px;cursor:pointer}.check input{width:24px;height:24px;margin:0;flex:none;accent-color:var(--key)}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
-#good{margin:0;padding-left:20px}
-@media(max-width:600px){#tipsets article{grid-template-columns:minmax(0,1fr)}#tipsets figure{max-width:300px}}#warn{color:var(--flag);font-weight:600}
-</style></head><body>
-<header><h1>Golf swing coach</h1><p>See how your body moves through the swing. Your video stays on this device.</p></header>
-<section class="stage" aria-label="Swing video">
-  <div class="guide" id="guide">
-    <svg viewBox="0 0 300 260" role="img" aria-labelledby="gt"><title id="gt">Where to put the phone, seen from above</title><g id="plan"></g></svg>
-    <div><h2 id="gh"></h2><ul id="gl"></ul></div>
+#good{margin:0;padding:0;list-style:none;display:grid;gap:8px}#good li{padding-left:28px;position:relative}#good li::before{content:"";position:absolute;left:6px;top:4px;width:7px;height:12px;border:solid var(--key);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+#save{background:var(--panel);border-radius:10px;padding:20px}#warn{color:var(--flag);font-weight:600}
+</style></head><body data-tab="video">
+<header class="bar"><svg viewBox="0 0 192 192" width="32" height="32" aria-hidden="true"><path d="M138 45A64 64 0 1 0 129 147" fill="none" stroke="#6cd19a" stroke-width="16" stroke-linecap="round"/><path d="M138 47L96 94l28 38" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="146" cy="138" r="14" fill="#fff"/></svg><h1>Golf swing coach</h1><div><input class="vh" type="file" id="file" accept="video/*"><label class="file" for="file" id="fl">Open video</label></div></header>
+<div class="work">
+<section class="viewer" aria-label="Swing video">
+  <div class="stage">
+    <div class="guide" id="guide">
+      <svg viewBox="0 0 300 260" role="img" aria-labelledby="gt"><title id="gt">Where to put the phone, seen from above</title><g id="plan"></g></svg>
+      <div><h2 id="gh"></h2><ul id="gl"></ul><label class="file main" for="file">Choose a swing video</label><p class="note">Your video stays on this device.</p></div>
+    </div>
+    <div class="box" id="box" hidden><video id="v" muted playsinline preload="auto"></video><canvas id="c"></canvas>
+      <div id="tour" hidden><div aria-live="polite"><strong id="tt"></strong><p id="tp"></p></div><div class="row"><button id="tnext">Next</button><button id="tstop">Close</button></div></div></div>
+    <canvas id="fig" tabindex="0" role="img" aria-label="3D figure of the golfer. Drag, or use the left and right arrow keys, to turn it." hidden></canvas>
+    <div id="figbar" hidden><div class="row views" id="figv"><button data-v="face">Face-on</button><button data-v="dtl">Down the line</button><button data-v="up">From above</button></div><p id="fign"></p></div>
   </div>
-  <div class="box" id="box" hidden><video id="v" muted playsinline preload="auto"></video><canvas id="c"></canvas>
-    <div id="tour" hidden><div aria-live="polite"><strong id="tt"></strong><p id="tp"></p></div><div class="row"><button id="tnext">Next</button><button id="tstop">Close</button></div></div></div>
-  <canvas id="fig" tabindex="0" role="img" aria-label="3D figure of the golfer. Drag, or use the left and right arrow keys, to turn it." hidden></canvas>
-  <div id="figbar" hidden><div class="row" id="figv"><button data-v="face">Face-on</button><button data-v="dtl">Down the line</button><button data-v="up">From above</button></div><p id="fign"></p></div>
-</section>
-<main>
+  <section class="stack" id="busy" hidden aria-live="polite"><p id="bmsg"></p><progress id="bar" max="1" value="0"></progress><div><button id="stop">Stop</button></div></section>
   <section class="stack" id="play" hidden aria-label="Playback">
     <div><input type="range" id="scrub" min="0" max="1000" value="0" step="1" aria-label="Position in video"><div id="marks" aria-hidden="true"></div><div class="time"><span id="now">0.00 s</span><span id="range"></span></div></div>
-    <div class="row"><button id="back" aria-label="Back one frame">&minus;1 frame</button><button id="pp" class="main" style="min-width:92px">Play</button><button id="fwd" aria-label="Forward one frame">+1 frame</button></div>
-    <div class="row"><div class="seg" role="radiogroup" aria-label="Speed" id="speeds"></div></div>
-    <div class="row"><button id="tBody" aria-pressed="true">Skeleton</button><button id="tPath" aria-pressed="true">Hand path</button><button id="t3d" aria-pressed="false" hidden>3D figure</button></div>
+    <div id="pos"></div>
+    <div class="row" id="fixrow"><button id="move"></button><button id="auto">Reset positions</button></div>
+    <div class="trans"><div class="row"><button id="back" class="ic" aria-label="Back one frame"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 5h2.5v14H6zM19 5v14L9.500 12z" fill="currentColor"/></svg></button><button id="pp" class="main ic play" aria-label="Play"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4.500v15L20 12z" fill="currentColor"/></svg></button><button id="fwd" class="ic" aria-label="Forward one frame"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15.500 5H18v14h-2.500zM5 5l9.500 7L5 19z" fill="currentColor"/></svg></button></div><div class="seg" role="radiogroup" aria-label="Speed" id="speeds"></div></div>
+    <div class="row"><button id="tBody" class="tog" aria-pressed="true">Skeleton</button><button id="tPath" class="tog" aria-pressed="true">Hand path</button><button id="t3d" class="tog" aria-pressed="false" hidden>3D figure</button></div>
     <div class="key" id="key"><span><i style="--c:#ff5a4f"></i>Lead arm</span><span><i style="--c:#3fc6ff"></i>Trail arm</span><span><i style="--c:#d9f25c"></i>Hand path</span><span><i class="g"></i>Hidden, so a guess</span></div>
   </section>
-  <p id="err" role="alert" hidden></p>
-  <section class="stack" id="busy" hidden aria-live="polite"><p id="bmsg"></p><progress id="bar" max="1" value="0"></progress><div><button id="stop">Stop</button></div></section>
+</section>
+<div class="side">
+<div id="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-video" aria-controls="p-video" aria-selected="true">Video</button><button role="tab" id="tab-coach" aria-controls="p-coach" aria-selected="false" disabled>Coaching</button><button role="tab" id="tab-numbers" aria-controls="p-numbers" aria-selected="false" disabled>Numbers</button><button role="tab" id="tab-swings" aria-controls="p-swings" aria-selected="false">My swings</button></div>
+<p id="err" role="alert" hidden></p>
+<main>
+<div class="panel" id="p-video" role="tabpanel" aria-labelledby="tab-video">
+  <section class="stack" id="trim" hidden>
+    <h2>Track the swing</h2><p>Move to just before the swing and set the start, then just after it and set the end.</p>
+    <div class="row"><button id="sIn">Set start here</button><button id="sOut">Set end here</button><button id="sAll">Whole video</button></div>
+    <div class="row"><button id="go" class="main">Track my swing</button></div>
+  </section>
+  <section class="stack" style="gap:18px"><h2>Golfer and camera</h2><div class="sets" id="sets"></div><div><label class="lab" for="height">Your height</label><select id="height"></select></div></section>
+</div>
+<div class="panel" id="p-coach" role="tabpanel" aria-labelledby="tab-coach" hidden>
   <section class="stack" id="coach" hidden>
     <h2 id="ch"></h2><p id="cp"></p>
     <div id="tourgo" hidden><button id="tgo" class="main">Show me on the video</button></div>
     <div id="tipsets"></div>
-    <div id="goodbox"><h2 style="margin-bottom:8px">What is working</h2><ul id="good"></ul></div>
+    <div id="goodbox"><h2 style="margin:8px 0 12px">What is working</h2><ul id="good"></ul></div>
     <p class="note" id="cnote"></p>
   </section>
   <section class="stack" id="cast" hidden>
@@ -118,39 +149,30 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
     </div>
     <dl class="nums" id="castn"></dl>
   </section>
-  <section class="stack" id="meas" hidden>
-    <h2>Swing positions</h2>
-    <p id="mhelp"></p>
-    <div id="pos"></div>
-    <div class="row"><button id="move"></button><button id="auto">Reset positions</button></div>
-    <h2 style="margin-top:14px">Your numbers</h2>
-    <p id="warn" hidden></p>
-    <dl class="nums" id="nums"></dl>
-    <div class="sets"><div class="stack" style="gap:6px"><label for="height" style="font-weight:600">Your height</label><select id="height"></select></div>
-    <div class="stack" style="gap:6px"><label for="slow" style="font-weight:600">Video speed</label><select id="slow"><option value="1">Real time</option><option value="2">Slowed 2 times</option><option value="4">Slowed 4 times</option><option value="8">Slowed 8 times</option></select></div></div>
-    <p class="note" id="snote"></p>
-  </section>
-  <section class="stack" id="keep" hidden>
+  <section class="stack" id="keep" hidden><div id="save" class="stack">
     <h2>Save this swing</h2><p id="keepp">Saves four pictures and your numbers on this device.</p>
     <div class="fields"><label for="kday">Date filmed<input type="date" id="kday"></label><label for="knote">Club or note<input type="text" id="knote" maxlength="60" placeholder="7 iron" autocomplete="off"></label></div>
-    <label class="check" for="kvid"><input type="checkbox" id="kvid"><span>Keep the video too <span id="kvs"></span><small>Lets you play it again later with the skeleton. Uses more space on your phone.</small></span></label>
+    <label class="check" for="kvid"><input type="checkbox" id="kvid"><span>Keep the video too <span id="kvs"></span><small>Needed to play it again or side by side with another swing. Uses more space on your phone.</small></span></label>
     <div class="row"><button id="kgo" class="main">Save swing</button><span id="kmsg" role="status"></span></div>
+  </div></section>
+</div>
+<div class="panel" id="p-numbers" role="tabpanel" aria-labelledby="tab-numbers" hidden>
+  <section class="stack" id="meas" hidden>
+    <h2>Your numbers</h2>
+    <p id="warn" hidden></p>
+    <dl class="nums" id="nums"></dl>
+    <h2 style="margin-top:20px">Swing positions</h2><p id="mhelp"></p>
+    <div><label class="lab" for="slow">Video speed</label><select id="slow"><option value="1">Real time</option><option value="2">Slowed 2 times</option><option value="4">Slowed 4 times</option><option value="8">Slowed 8 times</option></select></div>
+    <p class="note" id="snote"></p>
   </section>
   <section id="rep" hidden><h2 id="rh"></h2><div class="bars" id="bars"></div><ul id="tips"></ul></section>
-  <section class="stack" id="trim" hidden>
-    <h2>Track the swing</h2><p>Move to just before the swing and set the start, then just after it and set the end.</p>
-    <div class="row"><button id="sIn">Set start here</button><button id="sOut">Set end here</button><button id="sAll">Whole video</button></div>
-    <div class="row"><button id="go" class="main">Track my swing</button></div>
-  </section>
-  <section class="stack">
-    <div class="sets" id="sets"></div>
-    <div><input class="vh" type="file" id="file" accept="video/*"><label class="file" for="file" id="fl">Choose a swing video</label></div>
-  </section>
-  <section class="stack" id="hist">
-    <h2>Your swings</h2><p id="hempty"></p>
-    <div class="stack" id="hbody" hidden>
-      <div class="seg" id="hview" role="radiogroup" aria-label="Camera angle"></div>
-      <div class="stack" id="cmp"><h3>Compare two swings</h3>
+</div>
+<div class="panel" id="p-swings" role="tabpanel" aria-labelledby="tab-swings" hidden>
+  <section class="stack" id="hist" style="gap:28px">
+    <p id="hempty"></p>
+    <div id="hbody" hidden>
+      <div><div class="seg" id="hview" role="radiogroup" aria-label="Camera angle"></div></div>
+      <div class="cols"><div class="stack" id="cmp"><h3>Compare two swings</h3>
         <div class="pair"><label for="ca">First<select id="ca"></select></label><label for="cb">Second<select id="cb"></select></label></div>
         <div class="seg" id="cpos" role="radiogroup" aria-label="Swing position"></div>
         <div class="pair" id="cpics"></div>
@@ -158,25 +180,24 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
         <div class="stack" id="sbs" hidden>
           <div id="sboxes"><figure><div class="sbox"><div><video muted playsinline preload="auto"></video><canvas></canvas></div></div><figcaption></figcaption></figure><figure><div class="sbox"><div><video muted playsinline preload="auto"></video><canvas></canvas></div></div><figcaption></figcaption></figure></div>
           <div><input type="range" id="sscrub" min="0" max="1000" value="0" aria-label="Position in both swings"><div id="smarks" aria-hidden="true"></div></div>
-          <div class="row"><button id="sback" aria-label="Back a little">&minus;1 frame</button><button id="spp" class="main" style="min-width:92px">Play</button><button id="sfwd" aria-label="Forward a little">+1 frame</button></div>
+          <div class="row"><button id="sback" class="ic" aria-label="Back one frame"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 5h2.5v14H6zM19 5v14L9.500 12z" fill="currentColor"/></svg></button><button id="spp" class="main ic play" aria-label="Play"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4.500v15L20 12z" fill="currentColor"/></svg></button><button id="sfwd" class="ic" aria-label="Forward one frame"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15.500 5H18v14h-2.500zM5 5l9.500 7L5 19z" fill="currentColor"/></svg></button></div>
           <div class="sets"><fieldset><legend>Speed</legend><div class="seg" id="sspeed"></div></fieldset><fieldset><legend>Line up at</legend><div class="seg" id="smode"></div></fieldset></div>
           <p class="note" id="snote2"></p>
-          <div class="row"><button id="sskel" aria-pressed="true">Skeleton</button><button id="s3d" aria-pressed="false">3D overlay</button><button id="sclose">Close player</button></div>
-          <div class="stack" id="sover" hidden><canvas id="sfig" tabindex="0" role="img" aria-label="Both golfers as 3D figures, one over the other. Drag, or use the left and right arrow keys, to turn them."></canvas><div class="row" id="sviews"><button data-v="face">Face-on</button><button data-v="dtl">Down the line</button><button data-v="up">From above</button></div><p class="note">Orange is the first swing, white is the second. They are stood on the same spot at setup. Depth is a guess, so use this for the general shape.</p></div>
+          <div class="row"><button id="sskel" class="tog" aria-pressed="true">Skeleton</button><button id="s3d" class="tog" aria-pressed="false">3D overlay</button><button id="sclose">Close player</button></div>
+          <div class="stack" id="sover" hidden><canvas id="sfig" tabindex="0" role="img" aria-label="Both golfers as 3D figures, one over the other. Drag, or use the left and right arrow keys, to turn them."></canvas><div class="row views" id="sviews"><button data-v="face">Face-on</button><button data-v="dtl">Down the line</button><button data-v="up">From above</button></div><p class="note">Orange is the first swing, white is the second. They are stood on the same spot at setup. Depth is a guess, so use this for the general shape.</p></div>
         </div>
         <table id="cmpt"><thead><tr><th scope="col">Measure</th><th scope="col">First</th><th scope="col">Second</th><th scope="col">Change</th></tr></thead><tbody></tbody></table>
         <p class="note">"About the same" means the change is small enough to be tracking error.</p>
       </div>
-      <div class="stack" id="tr"><h3>Over time</h3>
+      <div class="stack" style="gap:32px"><div class="stack" id="tr"><h3>Over time</h3>
         <label for="tm" style="font-weight:600;display:grid;gap:6px;max-width:320px">Measure<select id="tm"></select></label>
         <p id="trs"></p><div id="chart"><svg id="ts" role="img"></svg><div id="tip" hidden></div></div>
-        <details><summary>Show as a table</summary><table id="trt"><thead><tr><th scope="col">Date</th><th scope="col">Note</th><th scope="col" id="trh"></th></tr></thead><tbody></tbody></table></details>
-      </div>
-      <h3>All saved swings</h3><ul id="list"></ul>
+        <details><summary>Show as a table</summary><table id="trt"><thead><tr><th scope="col">Date</th><th scope="col">Note</th><th scope="col" id="trh"></th></tr></thead><tbody></tbody></table></details></div><div class="stack"><h3>All saved swings</h3><ul id="list"></ul></div></div></div>
     </div>
     <div class="stack"><h3>Backup</h3><p>Your swings live only in this browser. Clearing its data, or changing phones, loses them, so save a backup file now and then. Videos you keep are too big to go in it.</p>
-      <div class="row"><button id="bout">Save backup file</button><input class="vh" type="file" id="bin" accept=".json,application/json"><label class="file" for="bin" style="background:transparent;color:var(--ink);border-color:var(--line)">Restore from backup</label></div><p id="bmsg2" role="status"></p></div>
+      <div class="row"><button id="bout">Save backup file</button><input class="vh" type="file" id="bin" accept=".json,application/json"><label class="file" for="bin">Restore from backup</label></div><p id="bmsg2" role="status"></p></div>
   </section>
-</main>
+</div>
+</main></div></div>
 <script src="tracking.js"></script><script src="swing.js"></script><script src="coach.js"></script><script src="history.js"></script><script src="figure.js"></script><script src="compare.js"></script><script type="module" src="app.js"></script>
 </body></html>

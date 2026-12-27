@@ -29,6 +29,19 @@ $('sets').addEventListener('change', e => {
   save(); guide(); draw(); if (state.frames.length) { showReport(); showNumbers(); }
 });
 
+// ---- Tabs. My swings takes the whole page, so the video is out of sight there.
+const TABS = ['video', 'coach', 'numbers', 'swings'];
+async function tab(n) {
+  if (n === 'swings') { endTour(); v.pause(); for (let i = 0; i < 80 && state.busy; i++) await wait(100); } else sPause();
+  document.body.dataset.tab = n; for (const t of TABS) { $('p-' + t).hidden = t !== n; $('tab-' + t).setAttribute('aria-selected', t === n); $('tab-' + t).tabIndex = t === n ? 0 : -1; }
+  if (n !== 'swings') fit();
+}
+const tabsReady = () => { const none = $('meas').hidden; $('tab-coach').disabled = $('tab-numbers').disabled = none; if (none && /coach|numbers/.test(document.body.dataset.tab)) tab('video'); };
+for (const t of TABS) $('tab-' + t).onclick = () => { if (document.body.dataset.tab === t) return; tab(t); const y = $('tabs').parentElement.getBoundingClientRect().top; if (y < 0 || t === 'swings') scrollTo({ top: t === 'swings' ? 0 : scrollY + y }); };
+$('tabs').onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return; e.preventDefault(); const l = TABS.filter(t => !$('tab-' + t).disabled), t = l[(l.indexOf(document.body.dataset.tab) + d + l.length) % l.length]; tab(t); $('tab-' + t).focus(); };
+const ICON = { Play: 'M7 4.5v15L20 12z', Pause: 'M6.500 5h4v14h-4zM13.500 5h4v14h-4z'.replaceAll('.500', '.5') };
+const playing = (id, on) => { const n = on ? 'Pause' : 'Play'; $(id).setAttribute('aria-label', n); $(id).querySelector('path').setAttribute('d', ICON[n]); };
+
 // ---- Filming guide, seen from above with the target at the top
 function guide() {
   const right = set.hand === 'right', face = set.view === 'face';
@@ -40,8 +53,8 @@ function guide() {
     <path d="M${X(158)} 212V34" stroke="#fff" stroke-width="2" stroke-dasharray="5 6"/>
     <path d="M${X(158)} 34V8" stroke="#fff" stroke-width="2.5"/><path d="M${X(158)} 8l${right ? 20 : -20} 7l${right ? -20 : 20} 7z" fill="#ff5a4f"/>
     <text x="${X(right ? 184 : 184)}" y="24" fill="#fff" font-size="15" text-anchor="${right ? 'start' : 'end'}">Target</text>
-    <ellipse cx="${X(92)}" cy="116" rx="17" ry="7" fill="#0b2e19"/><ellipse cx="${X(92)}" cy="164" rx="17" ry="7" fill="#0b2e19"/>
-    <ellipse cx="${X(84)}" cy="140" rx="17" ry="33" fill="#d9f25c"/>
+    <ellipse cx="${X(92)}" cy="116" rx="17" ry="7" fill="#0c100e"/><ellipse cx="${X(92)}" cy="164" rx="17" ry="7" fill="#0c100e"/>
+    <ellipse cx="${X(84)}" cy="140" rx="17" ry="33" fill="#6cd19a"/>
     <path d="M${X(88)} 113L${X(120)} 137M${X(88)} 167L${X(120)} 143" stroke="#e8b48f" stroke-width="8" stroke-linecap="round"/>
     <circle cx="${X(99)}" cy="140" r="13" fill="#5a3a26"/><path d="M${X(120)} 140H${X(150)}" stroke="#dfe6e1" stroke-width="3"/>
     <circle cx="${X(158)}" cy="140" r="4.5" fill="#fff"/>
@@ -54,10 +67,11 @@ function guide() {
 
 // ---- Drawing
 const LINES = [[11, 12], [23, 24], [11, 23], [12, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
+let fitW = 0;
 function fit() {
-  if (!v.videoWidth) return;
-  const r = v.videoWidth / v.videoHeight, full = Math.min(document.documentElement.clientWidth, 1000), on = threeOn(), two = on && r < 0.8; // upright videos leave room for the figure beside them
-  const w = Math.min(two ? (full - 24) / 2 : full, Math.max(260, innerHeight * 0.62) * r), fh = two ? w / r : Math.min(full * 0.9, innerHeight * 0.5), fw = two ? w : Math.min(full - 24, fh);
+  const wide = $('box').parentElement.clientWidth; if (!v.videoWidth || !wide) return; fitW = wide;
+  const r = v.videoWidth / v.videoHeight, full = Math.min(wide, 1000), on = threeOn(), two = on && r < 0.8; // upright videos leave room for the figure beside them
+  const w = Math.min(two ? (full - 24) / 2 : full, Math.max(260, innerHeight * (innerWidth >= 980 ? 0.46 : 0.58)) * r), fh = two ? w / r : Math.min(full * 0.9, innerHeight * 0.5), fw = two ? w : Math.min(full - 24, fh);
   $('box').parentElement.classList.toggle('two', two); $('box').parentElement.classList.toggle('stack3', on && !two); $('fig').hidden = $('figbar').hidden = !on;
   $('box').style.width = w + 'px'; $('box').style.height = w / r + 'px';
   const d = Math.min(devicePixelRatio || 1, 3); c.width = Math.round(w * d); c.height = Math.round(w / r * d);
@@ -165,7 +179,7 @@ async function toggle() {
   v.playbackRate = speed(); try { await v.play(); } catch { fail('This browser would not play the video. Tap Play again.'); }
 }
 function step(n) { if (state.busy) return; endTour(); v.pause(); v.currentTime = Math.min(v.duration, Math.max(0, state.shown + (n + 0.4) / state.fps)); }
-v.addEventListener('play', () => $('pp').textContent = 'Pause'); v.addEventListener('pause', () => $('pp').textContent = 'Play');
+v.addEventListener('play', () => playing('pp', true)); v.addEventListener('pause', () => playing('pp', false));
 v.addEventListener('timeupdate', () => { if (!state.busy && !v.paused && v.currentTime >= state.to) v.pause(); });
 $('pp').onclick = $('box').onclick = toggle; $('back').onclick = () => step(-1); $('fwd').onclick = () => step(1);
 $('speeds').onchange = () => v.playbackRate = speed();
@@ -175,7 +189,7 @@ addEventListener('keydown', e => {
   if ($('play').hidden || /INPUT|BUTTON/.test(e.target.tagName)) return;
   const f = { ' ': toggle, ArrowLeft: () => step(-1), ArrowRight: () => step(1) }[e.key]; if (f) { e.preventDefault(); f(); }
 });
-new ResizeObserver(fit).observe(document.documentElement);
+new ResizeObserver(() => { if ($('box').parentElement.clientWidth !== fitW) fit(); }).observe($('box').parentElement); addEventListener('resize', fit);
 
 // ---- Choosing a video and the part to track
 const fail = m => { $('err').textContent = m || ''; $('err').hidden = !m; };
@@ -193,19 +207,19 @@ async function openVideo(file, kept) {
   $('marks').textContent = '';
   Object.assign(state, { frames: [], marks: null, url: URL.createObjectURL(file), shown: 0 });
   for (const id of ['play', 'rep', 'meas', 'coach', 'cast', 'keep', 'trim', 'box', 'fig', 'figbar', 't3d']) $(id).hidden = true; view3.yaw = view3.pitch = 0;
-  $('guide').hidden = false; draw();
+  $('guide').hidden = false; $('pos').textContent = ''; tabsReady(); tab(kept ? 'coach' : 'video'); draw();
   try {
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; v.src = state.url; v.load(); setTimeout(no, 20000); });
     if (load !== state.load) return;
     if (!isFinite(v.duration) || !v.videoWidth) throw 0;
   } catch { if (load === state.load) fail('This video could not be opened here. Try one from your phone\'s camera, or save it as an MP4 (H.264).'); return; }
-  $('guide').hidden = true; $('box').hidden = $('play').hidden = false; $('fl').textContent = 'Choose another video'; fit();
+  $('guide').hidden = true; $('box').hidden = $('play').hidden = false; fit();
   setBusy(true); $('busy').hidden = true;
   const fps = await findRate(); if (load !== state.load) return;
   setBusy(false); Object.assign(state, { fps, from: 0, to: v.duration }); $('trim').hidden = false; $('go').textContent = kept ? 'Track again' : 'Track my swing';
   if (!kept) { range(); v.currentTime = 0; return; }
   const { touched, ...track } = kept.track; Object.assign(state, track, { touched: new Set(touched), steadied: true, pick: 'setup', savedId: kept.swing.id }); range();
-  $('kvid').checked = true; $('meas').hidden = false; goTo('setup'); showNumbers(); showReport(); $('kmsg').textContent = '';
+  $('kvid').checked = true; $('meas').hidden = false; tabsReady(); tab('coach'); goTo('setup'); showNumbers(); showReport(); $('kmsg').textContent = '';
 }
 const KEEP = ['fps', 'sampled', 'from', 'to', 'frames', 'marks', 'found', 'unsure', 'cut', 'slow', 'slowSet'];
 const trackData = () => ({ ...Object.fromEntries(KEEP.map(k => [k, state[k]])), touched: [...state.touched], view: set.view, hand: set.hand, height: set.height,
@@ -237,7 +251,7 @@ async function getKit(model, delegate) {
 }
 const busy = (m, x) => { $('bmsg').textContent = m; $('bar').value = x; };
 function setBusy(b) {
-  state.busy = b; $('busy').hidden = !b; for (const el of document.querySelectorAll('main button:not(#stop),main input')) el.disabled = b;
+  state.busy = b; $('busy').hidden = !b; for (const el of document.querySelectorAll('main button,main input,.viewer button:not(#stop),.viewer input,#tab-swings')) el.disabled = b;
   $('fl').style.opacity = b ? 0.45 : '';
 }
 $('stop').onclick = () => state.stop = true;
@@ -263,7 +277,7 @@ async function scan(k) {
 }
 $('go').onclick = async () => {
   if (state.busy) return; endTour();
-  fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = $('coach').hidden = $('cast').hidden = $('keep').hidden = true; state.cast = null; state.savedId = null; $('marks').textContent = ''; setBusy(true); busy('Loading the tracker', 0);
+  fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = $('coach').hidden = $('cast').hidden = $('keep').hidden = true; state.cast = null; state.savedId = null; $('marks').textContent = $('pos').textContent = ''; tabsReady(); setBusy(true); busy('Loading the tracker', 0);
   let part = 'load';
   try {
     let k; try { k = await getKit(set.model, 'GPU'); } catch (e) { if (e.message === 'download') throw e; k = await getKit(set.model, 'CPU'); }
@@ -276,7 +290,7 @@ $('go').onclick = async () => {
   setBusy(false);
   if (state.stop) state.frames = [];
   v.currentTime = state.from; draw();
-  if (state.frames.length) { locate(); $('go').textContent = 'Track again'; $('box').scrollIntoView({ block: 'nearest' }); }
+  if (state.frames.length) { locate(); $('go').textContent = 'Track again'; scrollTo({ top: 0 }); }
 };
 function showReport() {
   const r = T.report(state.frames), q = T.verdict(r);
@@ -300,7 +314,7 @@ function locate() {
   state.marks = m || Object.fromEntries(S.NAMES.map((n, i) => [n, state.from + span * (i + 0.5) / 4]));
   state.found = !!m; state.unsure = m?.unsure || []; state.pick = 'setup'; state.slow = m ? S.slowBy(m) : 1; state.slowSet = false; state.touched = new Set();
   state.cut = !!m?.cut;
-  $('meas').hidden = false; goTo('setup'); showNumbers(); showReport();
+  $('meas').hidden = false; tabsReady(); if (document.body.dataset.tab === 'video') tab(m ? 'coach' : 'numbers'); goTo('setup'); showNumbers(); showReport();
 }
 
 // ---- Coaching
@@ -310,18 +324,18 @@ function showCoach(r, ready) {
   const box = $('coach'), noSetup = state.unsure.includes('setup') && !state.touched.has('setup');
   const a = ready ? C.advise(r, { view: set.view, trust: T.verdict(T.report(state.frames)), noSetup }) : { stop: 'positions' };
   box.hidden = false; state.advice = a;
-  const stop = { positions: 'Set the swing positions below first, then your coaching will appear here.', settings: 'The camera angle or right- and left-handed setting does not match this video. Fix that first, then your coaching will appear here.',
-    tracking: 'The tracking was not reliable enough to coach from. See the filming tips below and try another video.' }[a.stop];
+  const stop = { positions: 'Set the swing positions under Numbers first, then your coaching will appear here.', settings: 'The camera angle or right- and left-handed setting does not match this video. Fix that first, then your coaching will appear here.',
+    tracking: 'The tracking was not reliable enough to coach from. See the filming tips under Numbers and try another video.' }[a.stop];
   const n = a.picks?.length || 0, thin = !n && !a.good?.length;
   $('ch').textContent = stop ? 'No coaching for this one yet' : n ? (n === 1 ? 'One thing to work on' : 'Two things to work on') : thin ? 'Not enough to coach from' : 'Nothing stands out to fix';
   $('cp').textContent = stop || (n ? `${n > 1 ? 'Start with the first and leave the second until it feels easier. ' : ''}One swing can mislead, so check that it shows up in two or three before you change anything.`
     : thin ? 'What could be measured looks fine, but too much was missing to say more. Film another swing.' : 'Everything measured is inside the general guide ranges. Film from the other angle to check the rest.');
   $('tourgo').hidden = !n;
   $('tipsets').innerHTML = (a.picks || []).map((p, i) => `<article><figure><canvas id="shot${i}" hidden></canvas><figcaption>${AT[p.at]}${p.setup && ['head', 'hips', 'spine', 'room'].includes(p.show) ? `. The dashed line shows ${p.show === 'room' ? 'the room you had at setup' : 'where you started'}.` : ''}</figcaption></figure>
-    <div><h3>${p.title}</h3><p>${p.see}${p.size < 0.25 ? ' This one is only just outside the range.' : ''}</p><p>${p.why}</p><strong>Drill: ${p.drill}</strong><ol>${p.steps.map(s => `<li>${s}</li>`).join('')}</ol><p><strong>In your next video, look for:</strong> ${p.next}.</p></div></article>`).join('');
+    <div><h3>${p.title}</h3><p>${p.see}${p.size < 0.25 ? ' This one is only just outside the range.' : ''}</p><p>${p.why}</p></div><div class="drill"><h4>Drill: ${p.drill}</h4><ol>${p.steps.map(s => `<li>${s}</li>`).join('')}</ol><p><strong>In your next video, look for:</strong> ${p.next}.</p></div></article>`).join('');
   $('good').innerHTML = (a.good || []).map(s => `<li>${s}</li>`).join(''); $('goodbox').hidden = !a.good?.length;
-  const miss = [a.skip?.setup && 'Your setup was not filmed, so head, hips, posture, tempo and turn were left out.', a.skip?.impact && 'Impact needs checking, so anything measured there was left out. Set it under Swing positions to add it. Slow motion avoids this.', a.skip?.hidden.length && `Part of the body was hidden, so ${a.skip.hidden.map(k => PART[k]).join(' and ')} ${a.skip.hidden.length > 1 ? 'were' : 'was'} left out.`].filter(Boolean).join(' ');
-  $('cnote').textContent = stop ? '' : `${miss} Based on the swing positions below, so check those first. The ranges are general guides and have not been reviewed by an instructor. Stop any drill that hurts.`.trim();
+  const miss = [a.skip?.setup && 'Your setup was not filmed, so head, hips, posture, tempo and turn were left out.', a.skip?.impact && 'Impact needs checking, so anything measured there was left out. Set it under Numbers to add it. Slow motion avoids this.', a.skip?.hidden.length && `Part of the body was hidden, so ${a.skip.hidden.map(k => PART[k]).join(' and ')} ${a.skip.hidden.length > 1 ? 'were' : 'was'} left out.`].filter(Boolean).join(' ');
+  $('cnote').textContent = stop ? '' : `${miss} Based on the four swing positions under the video, so check those first. The ranges are general guides and have not been reviewed by an instructor. Stop any drill that hurts.`.trim();
   if (n) shots(a.picks);
 }
 // Pictures of the video at each point, with the part that matters picked out.
@@ -417,7 +431,7 @@ function showMarks() {
   $('pos').innerHTML = S.NAMES.map(n => `<button data-n="${n}" id="pos-${n}" aria-pressed="${n === state.pick}">${LABEL[n]}<small>${secs(m[n])}</small></button>`).join('');
   $('marks').innerHTML = S.NAMES.map(n => `<i style="left:${Math.min(100, Math.max(0, 100 * m[n] / v.duration))}%"></i>`).join('');
   $('mhelp').textContent = !state.found ? 'I could not find a full swing here, so these are placeholders. Choose each position, move the video to it, then set it.'
-    : 'Tap each one to check it. If it is off, step to the right frame and move it. Impact is the hardest to find, so check that the club is at the ball.' + (state.unsure.length ? ` Check ${state.unsure.join(' and ')} closely: the clip may start or end too near the swing.` : '');
+    : 'Tap each one under the video to check it. If it is off, step to the right frame and move it. Impact is the hardest to find, so check that the club is at the ball.' + (state.unsure.length ? ` Check ${state.unsure.join(' and ')} closely: the clip may start or end too near the swing.` : '');
   showPick();
 }
 $('pos').onclick = e => { const b = e.target.closest('button'); if (b && !state.busy) { goTo(b.dataset.n); $('pos-' + state.pick).focus({ preventScroll: true }); } };
@@ -426,23 +440,29 @@ $('auto').onclick = () => locate();
 const inches = x => `${Math.abs(x).toFixed(1)} in`, cm = x => `${Math.abs(x * 2.54).toFixed(0)} cm`;
 const shift = (x, plus, minus) => Math.abs(x) < 0.5 ? 'almost none' : `${inches(x)} (${cm(x)}) ${x > 0 ? plus : minus}`;
 const five = x => Math.round(x / 5) * 5;
+// A bar with the guide range shaded and a dot where this swing falls.
+function gauge(id, x) {
+  const m = H.METRICS.find(q => q.id === id); if (x == null) return ''; const [a, b] = m.goal, ends = [a, b, x].filter(q => q != null); let lo = Math.min(...ends), hi = Math.max(...ends);
+  const pad = Math.max(hi - lo, m.noise * 2) * 0.35; lo -= pad; hi += pad; const at = q => Math.min(100, Math.max(0, 100 * (q - lo) / (hi - lo))), l = a == null ? 0 : at(a), r = b == null ? 100 : at(b), ok = !H.off(m, x);
+  return `<dd class="gauge"><b><i style="left:${l}%;width:${r - l}%"></i><u style="left:${at(x)}%"></u></b><span><span>Aim for ${m.aim}</span><span class="${ok ? 'in' : 'out'}">${ok ? '\u2713 On target' : 'Outside'}</span></span></dd>`;
+}
 function rows(r) {
-  const d = x => Math.round(x) + '\u00b0', out = [['Tempo', `${r.ratio.toFixed(1)} to 1`, `Backswing ${r.back.toFixed(2)} s, downswing ${r.down.toFixed(2)} s`, true]];
+  const d = x => Math.round(x) + '\u00b0', out = [['Tempo', `${r.ratio.toFixed(1)} to 1`, `Backswing ${r.back.toFixed(2)} s, downswing ${r.down.toFixed(2)} s`, true, 'tempo']];
   if (set.view === 'face') {
     const tgt = ['toward the target', 'away from the target'];
     const arm = x => x < 8 ? 'close to straight' : `bent about ${five(x)}\u00b0`;
-    out.push(['Head movement', inches(r.head.top), `At the top: ${shift(r.head.top, ...tgt)}. At impact: ${shift(r.head.impact, ...tgt)}.`, true],
-      ['Hip sway', inches(r.hips.top), `At the top: ${shift(r.hips.top, ...tgt)}. At impact: ${shift(r.hips.impact, ...tgt)}.`, r.hips.sure],
-      ['Lead arm bend', `${five(r.arm.top)}\u00b0`, `At the top: ${arm(r.arm.top)}. At impact: ${r.arm.sureImpact ? arm(r.arm.impact) : 'not clear, the tracker lost your arms'}.`, r.arm.sure]);
+    out.push(['Head movement', inches(r.head.top), `At the top: ${shift(r.head.top, ...tgt)}. At impact: ${shift(r.head.impact, ...tgt)}.`, true, 'headTop'],
+      ['Hip sway', inches(r.hips.top), `At the top: ${shift(r.hips.top, ...tgt)}. At impact: ${shift(r.hips.impact, ...tgt)}.`, r.hips.sure, 'hipsTop'],
+      ['Lead arm bend', `${five(r.arm.top)}\u00b0`, `At the top: ${arm(r.arm.top)}. At impact: ${r.arm.sureImpact ? arm(r.arm.impact) : 'not clear, the tracker lost your arms'}.`, r.arm.sure, 'armTop']);
   } else {
     const c = r.spine.impact - r.spine.setup;
     const rm = r.room.impact - r.room.setup;
-    out.push(['Hand room', Math.abs(rm) < 0.5 ? 'Steady' : `${inches(rm)} ${rm > 0 ? 'more' : 'less'}`, `Gap from back knee to hands: ${inches(r.room.setup)} at setup, ${inches(r.room.impact)} at impact.`, r.room.sure],
+    out.push(['Hand room', Math.abs(rm) < 0.5 ? 'Steady' : `${inches(rm)} ${rm > 0 ? 'more' : 'less'}`, `Gap from back knee to hands: ${inches(r.room.setup)} at setup, ${inches(r.room.impact)} at impact.`, r.room.sure, 'room'],
       ['Spine angle at setup', d(r.spine.setup), 'Forward tilt from upright', r.spine.sure],
-      ['Posture change', d(Math.abs(c)), `From setup to impact: ${Math.abs(c) < 2 ? 'almost none' : c < 0 ? 'you stood up' : 'you bent over more'}. Tilt was ${d(r.spine.top)} at the top and ${d(r.spine.impact)} at impact.`, r.spine.sure],
-      [`Hips ${r.toBall.impact < -0.5 ? 'away from' : 'toward'} the ball`, Math.abs(r.toBall.impact) < 0.5 ? 'Steady' : inches(r.toBall.impact), `At the top: ${shift(r.toBall.top, 'toward the ball', 'away from it')}. At impact: ${shift(r.toBall.impact, 'toward the ball', 'away from it')}.`, r.toBall.sure]);
+      ['Posture change', d(Math.abs(c)), `From setup to impact: ${Math.abs(c) < 2 ? 'almost none' : c < 0 ? 'you stood up' : 'you bent over more'}. Tilt was ${d(r.spine.top)} at the top and ${d(r.spine.impact)} at impact.`, r.spine.sure, 'posture'],
+      [`Hips ${r.toBall.impact < -0.5 ? 'away from' : 'toward'} the ball`, Math.abs(r.toBall.impact) < 0.5 ? 'Steady' : inches(r.toBall.impact), `At the top: ${shift(r.toBall.top, 'toward the ball', 'away from it')}. At impact: ${shift(r.toBall.impact, 'toward the ball', 'away from it')}.`, r.toBall.sure, 'toBall']);
   }
-  if (r.shoulderTurn != null) for (const [n, x] of [['Shoulder turn', r.shoulderTurn], ['Hip turn', r.hipTurn]]) out.push([n, `about ${five(x)}\u00b0`, 'From setup to the top. Rough: could be 15\u00b0 out either way.', true]);
+  if (r.shoulderTurn != null) for (const [n, x, id] of [['Shoulder turn', r.shoulderTurn, 'shoulders'], ['Hip turn', r.hipTurn]]) out.push([n, `about ${five(x)}\u00b0`, 'From setup to the top. Rough: could be 15\u00b0 out either way.', true, id]);
   return out;
 }
 function showNumbers() {
@@ -456,11 +476,12 @@ function showNumbers() {
   if (r) r.noImpact = r.lost && !state.touched.has('impact');
   if (r && state.cast?.done) r.cast = state.cast.done;
   state.result = r; show3(); showCoach(r, ready); showCast(); showKeep();
-  $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure]) => `<div><dt>${n}</dt><dd class="big">${big}</dd><dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd></div>`).join('') : '';
+  const flat = r && !r.wrongView && !r.flipped ? H.numbers(r, set.view, state.unsure.includes('setup') && !state.touched.has('setup')) : {};
+  $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure, id]) => `<div><dt>${n}</dt><dd class="big">${big}</dd>${sure && id ? gauge(id, flat[id]) : ''}<dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd></div>`).join('') : '';
   const w = !ready ? 'Set setup, top and impact to see your numbers.' : !r ? 'These positions need to run in order, setup, then top, then impact, on frames with a skeleton.'
-    : r.wrongView ? `This looks like a ${set.view === 'face' ? 'down-the-line' : 'face-on'} video. Change the camera angle below, or these numbers will be wrong.`
+    : r.wrongView ? `This looks like a ${set.view === 'face' ? 'down-the-line' : 'face-on'} video. Change the camera angle under Video, or these numbers will be wrong.`
     : r.flipped ? 'This does not match your settings. Check right- or left-handed, or whether the video is mirrored.'
-    : r.noImpact ? 'The tracker lost your arms in the blur around impact, so impact may be a frame or two out. Tap Impact below, step to the frame where the club meets the ball, then set it.'
+    : r.noImpact ? 'The tracker lost your arms in the blur around impact, so impact may be a frame or two out. Tap Impact under the video, step to the frame where the club meets the ball, then set it.'
     : state.cut && !state.touched.has('setup') ? 'This clip seems to start after your swing began, so tempo and anything measured from setup may be off. Next time, start filming a second or two earlier.' : '';
   $('warn').textContent = w; $('warn').hidden = !w;
   $('snote').textContent = 'Distances are estimates scaled from your height. ' + (state.slowSet ? '' : state.slow > 1 ? `The downswing looks slowed, so I guessed ${state.slow} times. Change it if that is wrong. It affects the seconds, not the tempo ratio.` : 'I guessed that this video plays in real time. Change it if it was slowed down.');
@@ -475,7 +496,7 @@ function showCast() {
   $('caststep').hidden = !open; $('castgo').hidden = open; $('castb').textContent = k?.done ? 'Check again' : 'Check for casting';
   const d = k?.done, five = x => Math.round(x / 5) * 5;
   let say = 'Casting is letting the wrist angle go too early on the way down. The app follows your body, not the club, so you mark the shaft on ' + (fast ? 'three' : 'two') + ' frames and it measures the angle.' + (fast ? '' : ' This clip is at normal speed, so the club may be blurred. Slow motion works much better.');
-  if (k?.none) say = 'The app could not find the moment your lead forearm is level in this clip, so it cannot check for casting. Check the top and impact positions below, then try again.';
+  if (k?.none) say = 'The app could not find the moment your lead forearm is level in this clip, so it cannot check for casting. Check the top and impact positions under the video, then try again.';
   if (d) say = d.level == null ? 'Without the forearm-level frame there is not enough to judge casting. Try a clip where the club stays in the picture.'
     : d.top != null && d.top - d.level < 15 && d.level < 70 ? 'You hold on to the angle you have, but you do not set much of it going back. That is a different thing from casting.'
     : d.level >= 80 ? 'No sign of casting here. You keep most of your wrist angle until your forearm is level.' : d.level >= 70 ? 'Borderline. You lose some wrist angle early, but not a lot. Check another swing.'
@@ -587,9 +608,9 @@ $('kgo').onclick = async () => {
 async function keepVideo(id) {
   const had = videos.has(id), file = state.file;
   try {
-    if (!$('kvid').checked) { if (had) await store.delVideo(id); return had ? 'Saved, and the video was removed.' : 'Saved. It is in Your swings below.'; }
+    if (!$('kvid').checked) { if (had) await store.delVideo(id); return had ? 'Saved, and the video was removed.' : 'Saved. It is in My swings.'; }
     if (!had) { const e = await navigator.storage?.estimate?.().catch(() => null); if (e?.quota && e.quota - e.usage < file.size * 1.1) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); }
-    await store.putVideo({ id, file, size: file.size, track: trackData() }); return 'Saved with its video. It is in Your swings below.';
+    await store.putVideo({ id, file, size: file.size, track: trackData() }); return 'Saved with its video. It is in My swings.';
   } catch (e) { console.error(e); return `Your pictures and numbers are saved, but the video is not. ${e?.name === 'QuotaExceededError' ? 'There is not enough room for it.' : 'This browser would not keep it.'}`; }
 }
 async function loadSwings() {
@@ -633,7 +654,7 @@ function details(s) {
     const row = el('div', null, 'row'), play = el('button', 'Play video', 'main');
     play.onclick = async () => {
       if (state.busy) return; msg.textContent = 'Opening';
-      try { const k = await store.video(s.id); if (!k) throw 0; msg.textContent = ''; $('box').parentElement.scrollIntoView({ block: 'start' }); await openVideo(k.file, { swing: s, track: k.track }); } catch (e) { console.error(e); msg.textContent = 'That video could not be opened.'; }
+      try { const k = await store.video(s.id); if (!k) throw 0; msg.textContent = ''; await tab('video'); scrollTo({ top: 0 }); await openVideo(k.file, { swing: s, track: k.track }); } catch (e) { console.error(e); msg.textContent = 'That video could not be opened.'; }
     };
     row.append(play, sure('Remove video', async () => { await store.delVideo(s.id); if (state.savedId === s.id) $('kvid').checked = false; await loadSwings(); })); box.append(row, msg);
   }
@@ -696,9 +717,9 @@ $('ca').onchange = $('cb').onchange = showCompare; $('tm').onchange = showTrend;
 const both = { key: null, load: 0, sides: [], line: null, u: 0, on: false, mode: 'steps', speed: 0.25, skel: true, over: false, yaw: 0, pitch: 0 };
 const sEl = [...document.querySelectorAll('#sboxes figure')].map(f => ({ box: f.querySelector('.sbox'), in: f.querySelector('.sbox>div'), v: f.querySelector('video'), c: f.querySelector('canvas'), cap: f.querySelector('figcaption') }));
 $('sspeed').innerHTML = seg('ssp', [['0.5', '\u00bd'], ['0.25', '\u00bc'], ['0.125', '\u215b']], '0.25'); $('smode').innerHTML = seg('smd', [['steps', 'Every position'], ['impact', 'Impact only']], 'steps');
-function sPause() { if (!both.on) return; both.on = false; $('spp').textContent = 'Play'; sEl.forEach(e => e.v.pause()); sSeek(); }
+function sPause() { if (!both.on) return; both.on = false; playing('spp', false); sEl.forEach(e => e.v.pause()); sSeek(); }
 function sClose() {
-  both.load++; both.on = false; both.key = both.line = null; $('spp').textContent = 'Play'; $('sbs').hidden = true; $('sgo').hidden = $('cpics').hidden = false; $('splay').disabled = false; $('splay').textContent = 'Play side by side';
+  both.load++; both.on = false; both.key = both.line = null; playing('spp', false); $('sbs').hidden = true; $('sgo').hidden = $('cpics').hidden = false; $('splay').disabled = false; $('splay').textContent = 'Play side by side';
   for (const s of both.sides) URL.revokeObjectURL(s.url); both.sides = []; for (const e of sEl) if (e.v.src) { e.v.pause(); e.v.removeAttribute('src'); e.v.load(); }
 }
 async function sOpen() {
@@ -757,7 +778,7 @@ sEl.forEach((e, i) => {
 function sJump(n) { sPause(); both.u = both.line.when(n); sSeek(); }
 function sToggle() {
   if (!both.line) return; if (both.on) return sPause(); const l = both.line; if (both.u >= l.end - 0.02) { both.u = l.start; sSeek(); }
-  v.pause(); both.on = true; $('spp').textContent = 'Pause'; let last = performance.now(); const load = both.load;
+  v.pause(); both.on = true; playing('spp', true); let last = performance.now(); const load = both.load;
   const tick = now => {
     if (!both.on || load !== both.load) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; let hold = false; const l = both.line;
     sEl.forEach((e, i) => {

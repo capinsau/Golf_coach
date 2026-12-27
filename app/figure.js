@@ -58,7 +58,7 @@
     const y = model.ground, way = v.filmed === 'face' ? [v.hand === 'right' ? 1 : -1, 0] : [0, 1], G = (a, b) => px([a * way[0] - b * way[1], y, a * way[1] + b * way[0]]);
     for (let i = -3; i <= 3; i++) { const n = i * 0.3; line(G(-0.9, n), G(0.9, n), 'rgba(255,255,255,.16)', W / 400); line(G(n, -0.9), G(n, 0.9), 'rgba(255,255,255,.16)', W / 400); }
     const tip = G(1.05, 0), b1 = G(0.93, 0.07), b2 = G(0.93, -0.07); line(G(0, 0), tip, 'rgba(255,255,255,.55)', W / 200); line(b1, tip, 'rgba(255,255,255,.55)', W / 200); line(b2, tip, 'rgba(255,255,255,.55)', W / 200);
-    if (Math.abs(tip[0] - W / 2) > u * 0.4) { g.fillStyle = 'rgba(255,255,255,.8)'; g.font = `${Math.round(Math.max(W / 24, 11 * (v.dpr || 1)))}px Barlow, system-ui, sans-serif`; g.textAlign = tip[0] > W / 2 ? 'right' : 'left'; g.fillText('Target', Math.min(W - 4, Math.max(4, tip[0])), tip[1] + H * 0.045); }
+    if (Math.abs(tip[0] - W / 2) > u * 0.4) { g.fillStyle = 'rgba(255,255,255,.8)'; g.font = `${Math.round(Math.max(W / 24, 11 * (v.dpr || 1)))}px "Hanken Grotesk", system-ui, sans-serif`; g.textAlign = tip[0] > W / 2 ? 'right' : 'left'; g.fillText('Target', Math.min(W - 4, Math.max(4, tip[0])), tip[1] + H * 0.045); }
     }
     const items = [], done = model.path.filter(q => q.t <= v.now + 0.001), skip = Math.max(1, Math.floor(done.length / 220));
     for (let i = skip; i < done.length; i += skip) { const a = px(done[i - skip].h), b = px(done[i].h); items.push([(a[2] + b[2]) / 2, () => line(a, b, v.colors.path, W / 130)]); }
