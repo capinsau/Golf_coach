@@ -75,7 +75,7 @@ select{padding-inline:8px!important}select,input[type=text],input[type=date]{min
 #tipsets figure{margin:0;background:var(--field);color:#cfd8d2;border-radius:8px;overflow:hidden}#tipsets canvas{display:block;width:100%;height:auto}#tipsets figcaption{padding:8px 12px;font-size:14px;line-height:1.4}
 #tipsets h3{font-size:20px;margin:0 0 8px}#tipsets p{margin:0 0 10px}.drill{background:var(--panel);border-radius:10px;padding:16px;grid-column:1/-1}.drill ol{margin:6px 0 12px;padding-left:22px}.drill li{margin:4px 0}#tipsets .drill p{margin:0}
 @container(max-width:520px){#tipsets article{grid-template-columns:minmax(0,1fr)}#tipsets figure{max-width:210px}}
-#castc{display:block;width:100%;max-width:520px;height:auto;cursor:crosshair;touch-action:manipulation;border-radius:8px}
+#ballpics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#ballpics figure{margin:0}#ballpics canvas{display:block;width:100%;height:auto;border-radius:8px}#ballpics figcaption{font-size:14px;color:var(--soft);padding-top:6px}#p-ball ul{margin:0 0 12px;padding-left:22px}#p-ball li{margin:6px 0}#ballc{display:block;width:100%;height:auto;cursor:crosshair;touch-action:manipulation;border-radius:8px}@media(max-width:400px){#tabs{padding:0}#tabs button{flex:1 1 auto;padding:8px 3px;font-size:14px}}#castc{display:block;width:100%;max-width:520px;height:auto;cursor:crosshair;touch-action:manipulation;border-radius:8px}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;max-width:560px}.fields label,.pair label{font-weight:600;font-size:15px;display:grid;gap:6px}
 #hbody,.cols{display:grid;gap:28px}.cols{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:36px 48px;align-items:start}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pair select{width:100%}
@@ -119,7 +119,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   </section>
 </section>
 <div class="side">
-<div id="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-video" aria-controls="p-video" aria-selected="true">Video</button><button role="tab" id="tab-coach" aria-controls="p-coach" aria-selected="false" disabled>Coaching</button><button role="tab" id="tab-numbers" aria-controls="p-numbers" aria-selected="false" disabled>Numbers</button><button role="tab" id="tab-swings" aria-controls="p-swings" aria-selected="false">My swings</button></div>
+<div id="tabs" role="tablist" aria-label="Sections"><button role="tab" id="tab-video" aria-controls="p-video" aria-selected="true">Video</button><button role="tab" id="tab-coach" aria-controls="p-coach" aria-selected="false" disabled>Coaching</button><button role="tab" id="tab-numbers" aria-controls="p-numbers" aria-selected="false" disabled>Numbers</button><button role="tab" id="tab-ball" aria-controls="p-ball" aria-selected="false" disabled>Ball</button><button role="tab" id="tab-swings" aria-controls="p-swings" aria-selected="false">My swings</button></div>
 <p id="err" role="alert" hidden></p>
 <main>
 <div class="panel" id="p-video" role="tabpanel" aria-labelledby="tab-video">
@@ -167,6 +167,19 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   </section>
   <section id="rep" hidden><h2 id="rh"></h2><div class="bars" id="bars"></div><ul id="tips"></ul></section>
 </div>
+<div class="panel" id="p-ball" role="tabpanel" aria-labelledby="tab-ball" hidden>
+  <section class="stack">
+    <h2>Ball</h2><p id="ballp" aria-live="polite"></p>
+    <div class="row"><button id="ballgo" class="main">Find the ball</button><button id="balltap">Point to it myself</button></div>
+    <div class="stack" id="ballpick" hidden><p>Tap the ball in this picture. It shows the top of your swing.</p><canvas id="ballc" aria-label="The top of your swing. Tap the ball."></canvas><div class="row"><button id="ballx">Cancel</button></div></div>
+    <div class="stack" id="ballres" hidden>
+      <div id="ballpics"></div>
+      <dl class="nums" id="balln"></dl>
+      <div class="row"><button id="balluse" class="main">Use this as impact</button></div>
+    </div>
+    <details><summary>Filming for the ball</summary><div><ul><li>Film with your phone's own camera in Slow motion, then open the video here. A web app can't record fast enough: the ball would be gone between two pictures.</li><li>Keep the ball in the picture, clear of the edge, and use a white ball on a dark mat or grass.</li><li>Stand the phone on something so it does not move, with as much light on the mat as you can.</li></ul><p>One phone cannot give you ball speed, spin, carry or full flight. The ball is a blur for one or two pictures and then gone, so those need a launch monitor.</p></div></details>
+  </section>
+</div>
 <div class="panel" id="p-swings" role="tabpanel" aria-labelledby="tab-swings" hidden>
   <section class="stack" id="hist" style="gap:28px">
     <p id="hempty"></p>
@@ -199,5 +212,5 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   </section>
 </div>
 </main></div></div>
-<script src="tracking.js"></script><script src="swing.js"></script><script src="coach.js"></script><script src="history.js"></script><script src="figure.js"></script><script src="compare.js"></script><script type="module" src="app.js"></script>
+<script src="tracking.js"></script><script src="swing.js"></script><script src="coach.js"></script><script src="ball.js"></script><script src="history.js"></script><script src="figure.js"></script><script src="compare.js"></script><script type="module" src="app.js"></script>
 </body></html>

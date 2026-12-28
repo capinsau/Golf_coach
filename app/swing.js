@@ -132,6 +132,6 @@
     if (far(a) > far(b)) [a, b] = [b, a]; // from the grip outward, whichever was marked first
     return bend(p[e], p[w], [p[w][0] + b[0] - a[0], p[w][1] + b[1] - a[1]], k);
   }
-  const api = { castTimes, hinge, NAMES, span, find, measure, slowBy };
+  const api = { castTimes, hinge, NAMES, stature, span, find, measure, slowBy };
   if (typeof module !== 'undefined') module.exports = api; else root.Swing = api;
 })(globalThis);

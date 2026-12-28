@@ -4,7 +4,7 @@ import { FilesetResolver, PoseLandmarker } from './lib/vision_bundle.js';
 const send = globalThis.fetch.bind(globalThis);
 globalThis.fetch = (u, o) => /odml\.pa\.googleapis\.com/.test(u?.url ?? u) ? Promise.resolve(new Response('')) : send(u, o);
 
-const T = globalThis.Tracking, S = globalThis.Swing, C = globalThis.Coach, H = globalThis.History, F = globalThis.Figure, P = globalThis.Compare, $ = id => document.getElementById(id);
+const T = globalThis.Tracking, S = globalThis.Swing, C = globalThis.Coach, H = globalThis.History, F = globalThis.Figure, P = globalThis.Compare, B = globalThis.Ball, $ = id => document.getElementById(id);
 const v = $('v'), c = $('c'), g = c.getContext('2d');
 const MAX_FRAMES = 700;
 const RED = '#ff5a4f', BLUE = '#3fc6ff', LIME = '#d9f25c';
@@ -30,13 +30,13 @@ $('sets').addEventListener('change', e => {
 });
 
 // ---- Tabs. My swings takes the whole page, so the video is out of sight there.
-const TABS = ['video', 'coach', 'numbers', 'swings'];
+const TABS = ['video', 'coach', 'numbers', 'ball', 'swings'];
 async function tab(n) {
   if (n === 'swings') { endTour(); v.pause(); for (let i = 0; i < 80 && state.busy; i++) await wait(100); } else sPause();
   document.body.dataset.tab = n; for (const t of TABS) { $('p-' + t).hidden = t !== n; $('tab-' + t).setAttribute('aria-selected', t === n); $('tab-' + t).tabIndex = t === n ? 0 : -1; }
   if (n !== 'swings') fit();
 }
-const tabsReady = () => { const none = $('meas').hidden; $('tab-coach').disabled = $('tab-numbers').disabled = none; if (none && /coach|numbers/.test(document.body.dataset.tab)) tab('video'); };
+const tabsReady = () => { const none = $('meas').hidden; $('tab-coach').disabled = $('tab-numbers').disabled = $('tab-ball').disabled = none; if (none && /coach|numbers|ball/.test(document.body.dataset.tab)) tab('video'); };
 for (const t of TABS) $('tab-' + t).onclick = () => { if (document.body.dataset.tab === t) return; tab(t); const y = $('tabs').parentElement.getBoundingClientRect().top; if (y < 0 || t === 'swings') scrollTo({ top: t === 'swings' ? 0 : scrollY + y }); };
 $('tabs').onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return; e.preventDefault(); const l = TABS.filter(t => !$('tab-' + t).disabled), t = l[(l.indexOf(document.body.dataset.tab) + d + l.length) % l.length]; tab(t); $('tab-' + t).focus(); };
 const ICON = { Play: 'M7 4.5v15L20 12z', Pause: 'M6.500 5h4v14h-4zM13.500 5h4v14h-4z'.replaceAll('.500', '.5') };
@@ -103,7 +103,7 @@ $('fig').onpointermove = e => {
 };
 $('fig').onpointerup = $('fig').onpointercancel = () => view3.drag = null;
 $('fig').onkeydown = e => { const s = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (s) { e.preventDefault(); e.stopPropagation(); view3.yaw += s * 0.15; draw3(); } };
-function draw() { g.clearRect(0, 0, c.width, c.height); paint(g, c.width, c.height, state.shown, state); if (state.tour?.show) mark(g, c.width, c.height, state.tour.show, state.shown); draw3(); }
+function draw() { g.clearRect(0, 0, c.width, c.height); paint(g, c.width, c.height, state.shown, state); if (state.tour?.show) mark(g, c.width, c.height, state.tour.show, state.shown); ringBall(); draw3(); }
 // opt: {body, path}, plus {frames, hand} for a swing other than the open one
 function paint(g, W, H, now, opt) {
   const u = Math.max(2, Math.min(W, H) / 130), f = opt.frames || state.frames;
@@ -201,7 +201,7 @@ function useSettings(s) {
 }
 // kept: { swing, track } when reopening a saved swing, so it does not need tracking again.
 async function openVideo(file, kept) {
-  const load = ++state.load; endTour(); sPause(); fail(); v.pause(); state.savedId = null; state.cast = null; state.file = file; $('kvid').checked = false; $('knote').value = kept?.swing.note || ''; $('kday').value = kept?.swing.day || dayOf(file.lastModified);
+  const load = ++state.load; endTour(); sPause(); fail(); v.pause(); state.savedId = null; state.cast = null; clearBall(); state.file = file; $('kvid').checked = false; $('knote').value = kept?.swing.note || ''; $('kday').value = kept?.swing.day || dayOf(file.lastModified);
   if (kept) { state.mine ||= { ...set }; const { view, hand, height } = kept.track; useSettings({ view, hand, height }); } else if (state.mine) { useSettings(state.mine); state.mine = null; }
   if (state.url) URL.revokeObjectURL(state.url);
   $('marks').textContent = '';
@@ -278,7 +278,7 @@ async function scan(k) {
 }
 $('go').onclick = async () => {
   if (state.busy) return; endTour();
-  fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = $('coach').hidden = $('cast').hidden = $('keep').hidden = true; state.cast = null; state.savedId = null; $('marks').textContent = $('pos').textContent = ''; tabsReady(); setBusy(true); busy('Loading the tracker', 0);
+  fail(); v.pause(); state.stop = false; $('rep').hidden = $('meas').hidden = $('coach').hidden = $('cast').hidden = $('keep').hidden = true; state.cast = null; clearBall(); state.savedId = null; $('marks').textContent = $('pos').textContent = ''; tabsReady(); setBusy(true); busy('Loading the tracker', 0);
   let part = 'load';
   try {
     let k; try { k = await getKit(set.model, 'GPU'); } catch (e) { if (e.message === 'download') throw e; k = await getKit(set.model, 'CPU'); }
@@ -488,7 +488,7 @@ function showNumbers() {
   const r = ready ? S.measure(state.frames, state.marks, { view: set.view, hand: set.hand, aspect: aspect(), height: set.height, slow: state.slow }) : null;
   if (r) r.noImpact = r.lost && !state.touched.has('impact');
   if (r && state.cast?.done) r.cast = state.cast.done;
-  state.result = r; show3(); showCoach(r, ready); showCast(); showKeep();
+  state.result = r; show3(); showCoach(r, ready); showCast(); showBall(); showKeep();
   const flat = r && !r.wrongView && !r.flipped ? H.numbers(r, set.view, state.unsure.includes('setup') && !state.touched.has('setup')) : {};
   const opened = new Set([...$('nums').querySelectorAll('details[open]')].map(d => d.dataset.k)), fine = r && !r.wrongView && !r.flipped;
   $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure, id, key]) => `<div><dt>${n}</dt><dd class="big">${big}</dd>${sure && id ? gauge(id, flat[id]) : ''}<dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd>${fine ? help(key, flat, r, opened.has(key)) : ''}</div>`).join('') : '';
@@ -500,6 +500,83 @@ function showNumbers() {
   $('warn').textContent = w; $('warn').hidden = !w;
   $('snote').textContent = 'Tap a number to see how to improve it. The targets are general guides, not reviewed by an instructor. Stop any drill that hurts. Distances are estimates scaled from your height. ' + (state.slowSet ? '' : state.slow > 1 ? `The downswing looks slowed, so I guessed ${state.slow} times. Change it if that is wrong. It affects the seconds, not the tempo ratio.` : 'I guessed that this video plays in real time. Change it if it was slowed down.');
 }
+
+// ---- Ball: found by what is there at the top of the swing and gone after impact
+function clearBall() { state.ball = null; $('ballpick').hidden = $('ballres').hidden = true; $('ballpics').textContent = ''; }
+function ringBall() { // on the video, for as long as the ball is there
+  const b = state.ball; if (!b?.last || state.tour || state.shown > b.last + 0.4 / state.fps) return;
+  const q = b.path.reduce((a, x) => Math.abs(x[0] - state.shown) < Math.abs(a[0] - state.shown) ? x : a), u = Math.max(2, Math.min(c.width, c.height) / 130);
+  g.setLineDash([]); g.lineWidth = u; g.strokeStyle = LIME; g.beginPath(); g.arc(q[1] * c.width, q[2] * c.height, Math.max(b.r * c.width * 1.3, u * 3), 0, 7); g.stroke();
+}
+// The part of the picture below the knees, small enough to search quickly.
+function ground() {
+  const p = T.poseAt(state.frames, state.marks.top, 1), k = Math.min(1, 1080 / v.videoWidth), W = Math.round(v.videoWidth * k), H = Math.round(v.videoHeight * k);
+  const y0 = Math.min(H - 40, Math.max(0, Math.floor((p ? Math.min(p[25][1], p[26][1]) : 0.5) * H)));
+  const el = document.createElement('canvas'); el.width = W; el.height = H - y0; const x = el.getContext('2d', { willReadFrequently: true });
+  return { W, H, y0, el, size: S.stature(state.frames, aspect()) * H / set.height * 1.68, // a golf ball is 1.68 in across
+    grab() { x.drawImage(v, 0, y0 / k, v.videoWidth, v.videoHeight - y0 / k, 0, 0, W, H - y0); return B.prepare({ w: W, h: H - y0, data: x.getImageData(0, 0, W, H - y0).data }); } };
+}
+const BALLNO = {
+  none: 'No ball found. That is right for a practice swing. If there is one, it may be out of the picture, hard to see against the ground, or touching a shoe. Try pointing to it yourself.',
+  stays: 'The ball could not be followed up to the moment it leaves. Check that Impact is roughly right under the video, or try a clip with a steadier phone and more light.',
+  order: 'Set top and impact in the right order under Numbers first.', stop: 'Stopped.', tap: 'There is nothing that looks like a ball there. Tap right on it.', frame: 'That video did not load properly. Try again.' };
+async function findBall(tap) {
+  if (state.busy) return; const m = { ...state.marks }, down = m.impact - m.top; endTour(); v.pause();
+  if (!(down > 0)) { state.ball = { no: 'order' }; return showBall(); }
+  const load = state.load, gone = () => load !== state.load, G = ground(), end = v.duration - 0.6 / state.fps; let out = null, at = state.shown;
+  state.stop = false; clearBall(); setBusy(true); busy('Looking for the ball', 0);
+  const pic = async t => { await seek(Math.min(end, t) + 0.4 / state.fps); return G.grab(); };
+  try {
+    const first = await pic(m.top); let spot;
+    if (tap) spot = B.near(first, tap[0] * G.W, tap[1] * G.H - G.y0, G.size); else { const after = []; for (const k of [0.45, 0.6]) after.push(await pic(m.impact + down * k)); spot = B.find(first, after, G.size); }
+    if (!spot) out = { no: tap ? 'tap' : 'none' };
+    // Then go through every picture around impact. If it had already gone at the start, impact was marked late, so begin at the top.
+    for (const from of [m.impact - down * 0.35, m.top]) {
+      if (!spot || out) break; const b = { ...spot }, seen = [], path = [], step = 1 / state.fps, n = Math.ceil((Math.min(end, m.impact + down * 0.55) - from) / step); let was = -1;
+      for (let i = 0; i <= n; i++) {
+        if (state.stop) { out = { no: 'stop' }; break; } if (gone()) return;
+        const t = await seek(from + (i + 0.4) * step); if (t === was) continue; was = t; const ok = B.there(G.grab(), b); seen.push({ t, ok }); if (ok) path.push([t, b.x / G.W, (b.y + G.y0) / G.H]);
+        busy('Watching the ball', i / n);
+      }
+      const l = !out && B.leaves(seen); if (l) out = { ...l, path, r: b.d / 2 / G.W, times: seen.map(q => q.t) };
+    }
+    out ||= { no: 'stays' };
+  } catch (e) { console.error(e); out = { no: 'frame' }; }
+  if (gone()) return;
+  if (out.last != null) { state.ball = out; try { await ballPics(gone); } catch (e) { console.error(e); } if (gone()) return; at = out.last; } else state.ball = out;
+  try { await seek(at + 0.4 / state.fps); } catch {} if (gone()) return;
+  setBusy(false); show(at); showBall();
+}
+async function ballPics(gone) { // the last picture with the ball, and the next two
+  const b = state.ball, i = b.times.indexOf(b.last), q = b.path.at(-1), side = Math.min(v.videoWidth, v.videoHeight) * 0.42; $('ballpics').textContent = '';
+  const x0 = Math.min(v.videoWidth - side, Math.max(0, q[1] * v.videoWidth - side / 2)), y0 = Math.min(v.videoHeight - side, Math.max(0, q[2] * v.videoHeight - side * 0.62));
+  for (const [n, t] of b.times.slice(i, i + 3).entries()) {
+    await seek(t + 0.1 / state.fps); if (gone()) return; const f = document.createElement('figure'), el = document.createElement('canvas'), cap = document.createElement('figcaption'); el.width = el.height = Math.min(720, Math.round(side));
+    el.getContext('2d').drawImage(v, x0, y0, side, side, 0, 0, el.width, el.height); el.setAttribute('role', 'img'); cap.textContent = ['Ball still there', 'Next picture', 'One after'][n]; el.setAttribute('aria-label', cap.textContent); f.append(el, cap); $('ballpics').append(f);
+  }
+}
+function showBall() {
+  const b = state.ball, ok = b?.last != null; $('ballres').hidden = !ok; $('ballgo').textContent = b && !b.no ? 'Find it again' : 'Find the ball'; $('ballgo').classList.toggle('main', !ok);
+  $('ballp').textContent = !b ? 'Finds the ball and the exact picture where it leaves. That shows when impact really happened, which makes your tempo and impact numbers more accurate.' : ok ? 'Found it. Check the ring on the video and the pictures below.' : BALLNO[b.no];
+  if (!ok || !state.marks) return;
+  const m = state.marks, off = m.impact - b.last, same = Math.abs(off) < 0.6 / state.fps, fits = b.last > m.top && b.last < m.finish, real = Math.abs(off) / (state.slow || 1), out = [];
+  out.push(['Ball leaves', secs(b.last), same ? 'Impact is marked at this moment.' : `Impact is marked ${Math.abs(off).toFixed(2)} s ${off < 0 ? 'before' : 'after'} this on the video${state.slow > 1 ? `, which is ${real.toFixed(3)} s in real time` : ''}.${fits ? '' : ' It does not fall between your Top and Finish positions, so check those first.'}`]);
+  const real2 = state.fps * state.slow; out.push(['How exact this is', `within ${Math.max(1, Math.round(1000 / real2))} ms`, real2 >= 200 ? 'As good as a phone gets.' : 'Slow motion would narrow this down.']);
+  if (set.view === 'dtl' && !(state.result?.wrongView || state.result?.flipped)) {
+    const p = T.poseAt(state.frames, m.top, 0.3), way = set.hand === 'right' ? 1 : -1, q = b.path[0], gap = p && ((q[1] - (p[31][0] + p[32][0]) / 2) * aspect() * way) / S.stature(state.frames, aspect()) * set.height;
+    if (gap > 5 && gap < 60) out.push(['Toes to ball', `about ${Math.round(gap)} in (${Math.round(gap * 2.54)} cm)`, 'Rough, give or take 3 in. There is no right number, but it should stay the same with the same club.']);
+  }
+  $('balln').innerHTML = out.map(([n, big, sub]) => `<div><dt>${n}</dt><dd class="big">${big}</dd><dd class="sub">${sub}</dd></div>`).join('');
+  $('balluse').hidden = same || !fits;
+}
+$('ballgo').onclick = () => findBall();
+$('balluse').onclick = () => { if (state.busy || state.ball?.last == null) return; state.marks.impact = state.ball.last; state.touched.add('impact'); state.cast = null; showNumbers(); $('ballp').textContent = 'Impact now uses the ball. Your tempo, impact numbers and coaching have been worked out again.'; };
+$('balltap').onclick = async () => {
+  if (state.busy) return; endTour(); v.pause(); const load = state.load; state.busy = true; try { await reach(state.marks.top); } catch {} state.busy = false; if (load !== state.load) return;
+  const el = $('ballc'), k = Math.min(1, 1080 / v.videoWidth); el.width = Math.round(v.videoWidth * k); el.height = Math.round(v.videoHeight * k * 0.55); el.getContext('2d').drawImage(v, 0, v.videoHeight * 0.45, v.videoWidth, v.videoHeight * 0.55, 0, 0, el.width, el.height); $('ballpick').hidden = false;
+};
+$('ballc').onclick = e => { const r = $('ballc').getBoundingClientRect(); findBall([(e.clientX - r.left) / r.width, 0.45 + (e.clientY - r.top) / r.height * 0.55]); };
+$('ballx').onclick = () => $('ballpick').hidden = true;
 
 // ---- Casting check: the person marks the shaft on two or three frames, because the club is too blurred to find reliably
 const STEP = { top: ['At the top', 'Top'], level: ['Lead forearm level', 'Forearm level'], late: ['Just before impact', 'Just before impact'] };

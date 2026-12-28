@@ -6,6 +6,7 @@ Swing tracker, positions and measurements, coaching, and saved swings. Runs enti
 - `app/tracking.js`: pure functions (pose lookup, frame rate, tracking quality)
 - `app/swing.js`: pure functions that find setup, top, impact and finish, and measure them
 - `app/coach.js`: coaching rules, limits and drills (general guides, not reviewed by an instructor)
+- `app/ball.js`: finds the ball (there at the top, gone after impact) and the picture where it leaves
 - `app/figure.js`: the 3D figure (picture gives across and up, the tracker gives only depth)
 - `app/compare.js`: lines two swings up in time and size, for playing them side by side
 - `app/history.js`: what a saved swing holds, how two are compared, backup format
