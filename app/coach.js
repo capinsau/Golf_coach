@@ -118,6 +118,34 @@
     const off = new Set(bad.map(u => u.q.group));
     return { picks, good: use.filter(u => u.q.ok && !off.has(u.q.group) && u.q.ok(r)).map(u => u.q.good), skip };
   }
-  const api = { RULES, advise };
+  // What each number means and how to improve it. fix: metric id -> [rule when too low, rule when too high], most useful first.
+  const GUIDE = {
+    tempo: { means: 'How long your backswing takes compared with your downswing. At 3 to 1, going back takes three times as long as coming down.', fix: { tempo: ['quick', 'slow'] },
+      check: 'Tempo depends on the Setup, Top and Impact positions, so check those under the video first. A setup marked late makes you look quicker than you are.' },
+    head: { means: 'How far your head moves sideways from where it started. A little drift away from the target is normal.', fix: { headTop: ['head-back', 'head-forward'], headImpact: ['head-behind', null] } },
+    hips: { means: 'How far your hips slide sideways. Going back they should mostly turn, and by impact they should have moved a little toward the target.', fix: { hipsTop: ['sway', null], hipsImpact: ['no-shift', null] } },
+    arm: { means: 'How much your lead elbow bends: your left one if you play right-handed. It does not have to be locked straight.', fix: { armTop: [null, 'arm-top'], armImpact: [null, 'arm-impact'] } },
+    room: { means: 'How much space your hands have to swing past your legs at impact, compared with setup. Keeping the same room, or gaining some, is good.', fix: { room: ['no-room', null] } },
+    spine: { means: 'How far you lean forward over the ball at setup. There is no single right number, because it changes with your build and the club. What matters is keeping it the same from swing to swing.', fix: {},
+      tip: { name: 'Club down the back', steps: ['Hold a club along your spine so it touches the back of your head, your upper back and your tailbone.', 'Bend forward from your hips, keeping all three touching, and let your knees soften.', 'Let your arms hang, then take your grip. Do 5 before you play.'] } },
+    posture: { means: 'How much your upper body lifts or dips between setup and impact.', fix: { posture: ['stand-up', 'dip'] } },
+    toBall: { means: 'How far your hips push toward the ball by impact. The less, the more room your arms have.', fix: { toBall: [null, 'hips-in'] } },
+    shoulders: { means: 'How far your shoulders turn from setup to the top.', fix: { shoulders: ['short-turn', null] }, check: 'This is a rough estimate from one camera, so do not chase small changes.' },
+    hipTurn: { means: 'How far your hips turn from setup to the top. Good players vary a lot, so there is no target here. Your hips should turn less than your shoulders.', fix: {}, check: 'This is a rough estimate from one camera, so do not chase small changes.',
+      tip: { name: 'Pocket turn', steps: ['Take your setup without a ball and put your trail hand on your trail hip pocket.', 'Turn that pocket straight behind you, letting your trail knee straighten a little without sliding sideways.', 'Do 10 slow turns, then hit 10 easy shots with the same feeling.'] } }
+  };
+  // nums: this swing's flat numbers. off(id, x): below 0 when under the goal, above 0 when over it, 0 inside. r: the full result.
+  function explain(key, nums, off, r) {
+    const g = GUIDE[key]; if (!g) return null;
+    const ids = Object.keys(g.fix), rule = id => RULES.find(q => q.id === id), out = { means: g.means, check: g.check || '', faults: [], state: 'info' };
+    if (!ids.length) return { ...out, drill: g.tip.name, steps: g.tip.steps };
+    for (const id of ids) { const x = nums[id], o = x == null ? 0 : off(id, x), q = o && rule(g.fix[id][o < 0 ? 0 : 1]); if (q) out.faults.push({ rule: q.id, family: q.family || q.group, at: q.at, title: q.title, why: q.why, drill: q.drill, steps: q.steps, next: q.next }); }
+    if (key === 'tempo' && out.faults.length && r) { const low = out.faults[0].rule === 'quick'; out.faults[0].goal = `Your downswing took ${r.down.toFixed(2)} s, so aim for a backswing of about ${(r.down * (low ? 2.5 : 3.5)).toFixed(1)} s or ${low ? 'longer' : 'shorter'}. Yours took ${r.back.toFixed(2)} s.`; }
+    const known = ids.filter(id => nums[id] != null).length;
+    if (out.faults.length) return { ...out, state: 'off', part: known < ids.length };
+    const q = rule(g.fix[ids[0]].find(Boolean)); // nothing to fix, or nothing measured: offer the usual drill
+    return { ...out, state: known === ids.length ? 'ok' : known ? 'part' : 'none', drill: q.drill, steps: q.steps };
+  }
+  const api = { RULES, GUIDE, advise, explain };
   if (typeof module !== 'undefined') module.exports = api; else root.Coach = api;
 })(globalThis);

@@ -450,24 +450,34 @@ function gauge(id, x) {
   return `<dd class="gauge"><b><i style="left:${l}%;width:${r - l}%"></i><u style="left:${at(x)}%"></u></b><span><span>Aim for ${m.aim}</span><span class="${ok ? 'in' : 'out'}">${ok ? '\u2713 On target' : 'Outside'}</span></span></dd>`;
 }
 function rows(r) {
-  const d = x => Math.round(x) + '\u00b0', out = [['Tempo', `${r.ratio.toFixed(1)} to 1`, `Backswing ${r.back.toFixed(2)} s, downswing ${r.down.toFixed(2)} s`, true, 'tempo']];
+  const d = x => Math.round(x) + '\u00b0', out = [['Tempo', `${r.ratio.toFixed(1)} to 1`, `Backswing ${r.back.toFixed(2)} s, downswing ${r.down.toFixed(2)} s`, true, 'tempo', 'tempo']];
   if (set.view === 'face') {
     const tgt = ['toward the target', 'away from the target'];
     const arm = x => x < 8 ? 'close to straight' : `bent about ${five(x)}\u00b0`;
-    out.push(['Head movement', inches(r.head.top), `At the top: ${shift(r.head.top, ...tgt)}. At impact: ${shift(r.head.impact, ...tgt)}.`, true, 'headTop'],
-      ['Hip sway', inches(r.hips.top), `At the top: ${shift(r.hips.top, ...tgt)}. At impact: ${shift(r.hips.impact, ...tgt)}.`, r.hips.sure, 'hipsTop'],
-      ['Lead arm bend', `${five(r.arm.top)}\u00b0`, `At the top: ${arm(r.arm.top)}. At impact: ${r.arm.sureImpact ? arm(r.arm.impact) : 'not clear, the tracker lost your arms'}.`, r.arm.sure, 'armTop']);
+    out.push(['Head movement', inches(r.head.top), `At the top: ${shift(r.head.top, ...tgt)}. At impact: ${shift(r.head.impact, ...tgt)}.`, r.head.sure, 'headTop', 'head'],
+      ['Hip sway', inches(r.hips.top), `At the top: ${shift(r.hips.top, ...tgt)}. At impact: ${shift(r.hips.impact, ...tgt)}.`, r.hips.sure, 'hipsTop', 'hips'],
+      ['Lead arm bend', `${five(r.arm.top)}\u00b0`, `At the top: ${arm(r.arm.top)}. At impact: ${r.arm.sureImpact ? arm(r.arm.impact) : 'not clear, the tracker lost your arms'}.`, r.arm.sure, 'armTop', 'arm']);
   } else {
     const c = r.spine.impact - r.spine.setup;
     const rm = r.room.impact - r.room.setup;
-    out.push(['Hand room', Math.abs(rm) < 0.5 ? 'Steady' : `${inches(rm)} ${rm > 0 ? 'more' : 'less'}`, `Gap from back knee to hands: ${inches(r.room.setup)} at setup, ${inches(r.room.impact)} at impact.`, r.room.sure, 'room'],
-      ['Spine angle at setup', d(r.spine.setup), 'Forward tilt from upright', r.spine.sure],
-      ['Posture change', d(Math.abs(c)), `From setup to impact: ${Math.abs(c) < 2 ? 'almost none' : c < 0 ? 'you stood up' : 'you bent over more'}. Tilt was ${d(r.spine.top)} at the top and ${d(r.spine.impact)} at impact.`, r.spine.sure, 'posture'],
-      [`Hips ${r.toBall.impact < -0.5 ? 'away from' : 'toward'} the ball`, Math.abs(r.toBall.impact) < 0.5 ? 'Steady' : inches(r.toBall.impact), `At the top: ${shift(r.toBall.top, 'toward the ball', 'away from it')}. At impact: ${shift(r.toBall.impact, 'toward the ball', 'away from it')}.`, r.toBall.sure, 'toBall']);
+    out.push(['Hand room', Math.abs(rm) < 0.5 ? 'Steady' : `${inches(rm)} ${rm > 0 ? 'more' : 'less'}`, `Gap from back knee to hands: ${inches(r.room.setup)} at setup, ${inches(r.room.impact)} at impact.`, r.room.sure, 'room', 'room'],
+      ['Spine angle at setup', d(r.spine.setup), 'Forward tilt from upright', r.spine.sure, , 'spine'],
+      ['Posture change', d(Math.abs(c)), `From setup to impact: ${Math.abs(c) < 2 ? 'almost none' : c < 0 ? 'you stood up' : 'you bent over more'}. Tilt was ${d(r.spine.top)} at the top and ${d(r.spine.impact)} at impact.`, r.spine.sure, 'posture', 'posture'],
+      [`Hips ${r.toBall.impact < -0.5 ? 'away from' : 'toward'} the ball`, Math.abs(r.toBall.impact) < 0.5 ? 'Steady' : inches(r.toBall.impact), `At the top: ${shift(r.toBall.top, 'toward the ball', 'away from it')}. At impact: ${shift(r.toBall.impact, 'toward the ball', 'away from it')}.`, r.toBall.sure, 'toBall', 'toBall']);
   }
-  if (r.shoulderTurn != null) for (const [n, x, id] of [['Shoulder turn', r.shoulderTurn, 'shoulders'], ['Hip turn', r.hipTurn]]) out.push([n, `about ${five(x)}\u00b0`, 'From setup to the top. Rough: could be 15\u00b0 out either way.', true, id]);
+  if (r.shoulderTurn != null) for (const [n, x, id, key] of [['Shoulder turn', r.shoulderTurn, 'shoulders', 'shoulders'], ['Hip turn', r.hipTurn, , 'hipTurn']]) out.push([n, `about ${five(x)}\u00b0`, 'From setup to the top. Rough: could be 15\u00b0 out either way.', true, id, key]);
   return out;
 }
+// Opens under a number: what it means, what to do about it, and a drill.
+function help(key, flat, r, open) {
+  const e = C.explain(key, flat, (id, x) => { const m = H.METRICS.find(q => q.id === id); return H.off(m, x) * (m.goal[0] != null && x < m.goal[0] ? -1 : 1); }, r); if (!e) return '';
+  const drill = q => `<h4>Drill: ${q.drill}</h4><ol>${q.steps.map(s => `<li>${s}</li>`).join('')}</ol>`, picks = state.advice?.picks || [];
+  const later = e.state === 'off' && picks.length && !picks.some(p => e.faults.some(f => f.family === (p.family || p.group))) ? '<p>This is not one of your main points in Coaching, so leave it until those feel easier.</p>' : '';
+  const say = { ok: '<p>You are on target, so there is nothing to fix. If it slips, use this drill.</p>', part: '<p>What could be measured is on target, but part of it was not clear in this video.</p>', none: '<p>This was not clear enough in this video to judge. This is the usual drill for it.</p>', info: '', off: later }[e.state];
+  const body = e.state === 'off' ? e.faults.map(f => `<h4>${f.title}</h4><p>${f.why}</p>${f.goal ? `<p>${f.goal}</p>` : ''}${drill(f)}<p><strong>In your next video, look for:</strong> ${f.next}.</p>`).join('') : drill(e);
+  return `<dd class="help"><details data-k="${key}"${open ? ' open' : ''}><summary>${e.state === 'off' ? 'How to improve' : e.state === 'info' ? 'What this means' : 'What this means and how to keep it'}</summary><div><p>${e.means}</p>${say}${body}${e.check ? `<p>${e.check}</p>` : ''}</div></details></dd>`;
+}
+$('nums').onclick = e => { if (e.target.closest('details') || String(getSelection())) return; const d = e.target.closest('#nums > div')?.querySelector('details'); if (d) d.open = !d.open; }; // the whole card opens it
 function showNumbers() {
   endTour();
   if (!state.marks || $('meas').hidden) return;
@@ -480,14 +490,15 @@ function showNumbers() {
   if (r && state.cast?.done) r.cast = state.cast.done;
   state.result = r; show3(); showCoach(r, ready); showCast(); showKeep();
   const flat = r && !r.wrongView && !r.flipped ? H.numbers(r, set.view, state.unsure.includes('setup') && !state.touched.has('setup')) : {};
-  $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure, id]) => `<div><dt>${n}</dt><dd class="big">${big}</dd>${sure && id ? gauge(id, flat[id]) : ''}<dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd></div>`).join('') : '';
+  const opened = new Set([...$('nums').querySelectorAll('details[open]')].map(d => d.dataset.k)), fine = r && !r.wrongView && !r.flipped;
+  $('nums').innerHTML = r ? rows(r).map(([n, big, sub, sure, id, key]) => `<div><dt>${n}</dt><dd class="big">${big}</dd>${sure && id ? gauge(id, flat[id]) : ''}<dd class="sub">${sub}${sure ? '' : ' Partly hidden, so this is a guess.'}</dd>${fine ? help(key, flat, r, opened.has(key)) : ''}</div>`).join('') : '';
   const w = !ready ? 'Set setup, top and impact to see your numbers.' : !r ? 'These positions need to run in order, setup, then top, then impact, on frames with a skeleton.'
     : r.wrongView ? `This looks like a ${set.view === 'face' ? 'down-the-line' : 'face-on'} video. Change the camera angle under Video, or these numbers will be wrong.`
     : r.flipped ? 'This does not match your settings. Check right- or left-handed, or whether the video is mirrored.'
     : r.noImpact ? 'The tracker lost your arms in the blur around impact, so impact may be a frame or two out. Tap Impact under the video, step to the frame where the club meets the ball, then set it.'
     : state.cut && !state.touched.has('setup') ? 'This clip seems to start after your swing began, so tempo and anything measured from setup may be off. Next time, start filming a second or two earlier.' : '';
   $('warn').textContent = w; $('warn').hidden = !w;
-  $('snote').textContent = 'Distances are estimates scaled from your height. ' + (state.slowSet ? '' : state.slow > 1 ? `The downswing looks slowed, so I guessed ${state.slow} times. Change it if that is wrong. It affects the seconds, not the tempo ratio.` : 'I guessed that this video plays in real time. Change it if it was slowed down.');
+  $('snote').textContent = 'Tap a number to see how to improve it. The targets are general guides, not reviewed by an instructor. Stop any drill that hurts. Distances are estimates scaled from your height. ' + (state.slowSet ? '' : state.slow > 1 ? `The downswing looks slowed, so I guessed ${state.slow} times. Change it if that is wrong. It affects the seconds, not the tempo ratio.` : 'I guessed that this video plays in real time. Change it if it was slowed down.');
 }
 
 // ---- Casting check: the person marks the shaft on two or three frames, because the club is too blurred to find reliably

@@ -31,3 +31,12 @@ test('faults at impact wait until a doubtful impact is confirmed', () => {
   const r = face({ hips: { top: -1, impact: -1.3, sure: true }, arm: { top: 15, impact: 60, sure: true, sureImpact: false } });
   assert.deepEqual(ids(r), ['no-shift']); const a = C.advise({ ...r, noImpact: true }, { view: 'face', trust: 'good' }); assert.deepEqual(a.picks, []); assert.ok(a.skip.impact);
 });
+const H = require('../app/history.js'), side = (id, x) => { const m = H.METRICS.find(q => q.id === id); return H.off(m, x) * (m.goal[0] != null && x < m.goal[0] ? -1 : 1); };
+test('every number explains itself, with the drill for the way it is off', () => {
+  for (const [key, g] of Object.entries(C.GUIDE)) for (const [id, pair] of Object.entries(g.fix)) { const m = H.METRICS.find(q => q.id === id); assert.ok(m, id);
+    m.goal.forEach((b, i) => { assert.equal(!!pair[i], b != null, `${id} side ${i}`); if (b == null) return; const e = C.explain(key, { [id]: b + (i ? 5 : -5) }, side); assert.equal(e.state, 'off'); assert.equal(e.faults[0].rule, pair[i]); assert.ok(e.faults[0].steps.length); }); }
+  const t = C.explain('tempo', { tempo: 1.8 }, side, { back: .64, down: .36 }); assert.equal(t.faults[0].drill, 'Three and one'); assert.match(t.faults[0].goal, /0\.9 s or longer/);
+  assert.match(C.explain('tempo', { tempo: 5 }, side, { back: 1.5, down: .3 }).faults[0].goal, /1\.1 s or shorter|1\.0 s or shorter/);
+  assert.equal(C.explain('tempo', { tempo: 3 }, side).state, 'ok'); assert.equal(C.explain('head', { headTop: null, headImpact: null }, side).state, 'none'); assert.equal(C.explain('head', { headTop: 0, headImpact: null }, side).state, 'part');
+  assert.equal(C.explain('spine', {}, side).state, 'info'); assert.equal(C.explain('nothing', {}, side), null);
+});
