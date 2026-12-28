@@ -37,8 +37,33 @@ async function tab(n) {
   if (n !== 'swings') fit();
 }
 const tabsReady = () => { const none = $('meas').hidden; $('tab-coach').disabled = $('tab-numbers').disabled = $('tab-ball').disabled = none; if (none && /coach|numbers|ball/.test(document.body.dataset.tab)) tab('video'); };
-for (const t of TABS) $('tab-' + t).onclick = () => { if (document.body.dataset.tab === t) return; tab(t); const y = $('tabs').parentElement.getBoundingClientRect().top; if (y < 0 || t === 'swings') scrollTo({ top: t === 'swings' ? 0 : scrollY + y }); };
+const pick = async t => { if (document.body.dataset.tab === t) return; const done = tab(t), y = $('tabs').parentElement.getBoundingClientRect().top; if (y < 0 || t === 'swings') scrollTo({ top: t === 'swings' ? 0 : scrollY + y }); await done; };
+for (const t of TABS) $('tab-' + t).onclick = () => pick(t);
 $('tabs').onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return; e.preventDefault(); const l = TABS.filter(t => !$('tab-' + t).disabled), t = l[(l.indexOf(document.body.dataset.tab) + d + l.length) % l.length]; tab(t); $('tab-' + t).focus(); };
+// Swipe sideways on the sections: to the left for the next one, to the right for the one before.
+{
+  const area = $('tabs').parentElement, calm = matchMedia('(prefers-reduced-motion: reduce)'); let s = null;
+  const beside = d => { const l = TABS.filter(t => !$('tab-' + t).disabled); return l[l.indexOf(document.body.dataset.tab) + d]; };
+  const move = x => { if (!calm.matches) s.panel.style.transform = x ? `translateX(${x}px)` : ''; };
+  const back = x => { s.panel.style.transform = ''; if (x && !calm.matches) s.panel.animate([{ transform: `translateX(${x}px)` }, { transform: 'none' }], { duration: 160, easing: 'ease-out' }); };
+  area.addEventListener('touchstart', e => {
+    if (s) { back(0); s = null; } const p = e.touches[0];
+    // Leave alone: things that are dragged themselves, a zoomed page, and the screen edge, where phones have their own back swipe.
+    if (e.touches.length > 1 || (globalThis.visualViewport?.scale ?? 1) > 1.05 || p.clientX < 24 || p.clientX > innerWidth - 24 || e.target.closest('#sfig,#castc,#ballc,video,svg[role],.sbox,input:not([type=radio]):not([type=checkbox]),textarea,select')) return;
+    s = { x: p.clientX, y: p.clientY, at: e.timeStamp, on: false, panel: $('p-' + document.body.dataset.tab) };
+  }, { passive: true });
+  area.addEventListener('touchmove', e => {
+    if (!s) return; const p = e.touches[0], dx = p.clientX - s.x, dy = p.clientY - s.y;
+    if (!s.on) { if (Math.hypot(dx, dy) < 10) return; if (Math.abs(dx) < Math.abs(dy) * 1.5) { s = null; return; } s.on = true; }
+    s.dx = dx; move(beside(dx < 0 ? 1 : -1) ? dx * 0.6 : dx * 0.15);
+  }, { passive: true });
+  const end = async e => {
+    if (!s) return; const { dx = 0, on, at } = s, d = dx < 0 ? 1 : -1, to = beside(d), quick = Math.abs(dx) / Math.max(1, e.timeStamp - at) > 0.4;
+    if (!on || e.type === 'touchcancel' || !to || Math.abs(dx) < (quick ? 40 : area.clientWidth * 0.28)) { back(on ? dx * (to ? 0.6 : 0.15) : 0); s = null; return; }
+    back(0); s = null; await pick(to); if (!calm.matches) $('p-' + to).animate([{ transform: `translateX(${d * 60}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
+  };
+  area.addEventListener('touchend', end); area.addEventListener('touchcancel', end);
+}
 const ICON = { Play: 'M7 4.5v15L20 12z', Pause: 'M6.500 5h4v14h-4zM13.500 5h4v14h-4z'.replaceAll('.500', '.5') };
 const playing = (id, on) => { const n = on ? 'Pause' : 'Play'; $(id).setAttribute('aria-label', n); $(id).querySelector('path').setAttribute('d', ICON[n]); };
 
