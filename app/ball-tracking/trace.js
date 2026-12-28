@@ -158,3 +158,4 @@ $('make').onclick = async () => {
 };
 $('share').onclick = () => navigator.share({ files: [st.out.file] }).catch(() => {});
 globalThis.ballTrack = st;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(e => console.warn(e)); // opens without a connection

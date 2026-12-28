@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <title>Ball tracking (only)</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png"><link rel="apple-touch-icon" href="../icons/apple-180.png"><meta name="theme-color" content="#171d1a">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-180.png"><meta name="apple-mobile-web-app-title" content="Ball tracking"><meta name="theme-color" content="#171d1a">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#111613);--panel:light-dark(#f3f5f3,#1a211d);--ink:light-dark(#141a16,#edf2ee);--soft:light-dark(#566059,#a3afa7);--line:light-dark(#dde2de,#303a34);--field:#171d1a;--key:light-dark(#17663d,#6cd19a);--onkey:light-dark(#fff,#0c1a12);--flag:light-dark(#b3261e,#ff8f86);--raise:light-dark(#fff,#37433c)}
@@ -10,7 +10,7 @@
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2{font-weight:700;line-height:1.2;letter-spacing:-.012em;margin:0}h1{font-size:18px}h2{font-size:20px}p{margin:0;max-width:66ch}a{color:inherit}
-.bar{background:var(--field);color:#fff;display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid #2b342f}.bar h1{flex:1}.bar a{font-size:14px;color:#a9b5ad;display:block;font-weight:500;padding:4px 0}.bar svg{flex:none}
+.bar{background:var(--field);color:#fff;display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid #2b342f}.bar h1{flex:1}.bar svg{flex:none}
 button,.file{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
 button:disabled{opacity:.45;cursor:default}button.main,a.main{background:var(--key);border-color:var(--key);color:var(--onkey)}.file{background:#fff;color:#171d1a;border-color:#fff;position:relative}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
 :focus-visible,.file:focus-within{outline:3px solid var(--key);outline-offset:2px}.bar :focus-visible,.bar .file:focus-within,.viewer :focus-visible{outline-color:#6cd19a}
@@ -23,7 +23,7 @@ fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px;align-i
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
 @media(min-width:980px){.work{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(400px,1fr);min-height:calc(100vh - 80px)}.viewer{position:sticky;top:0;height:100vh}main{margin:0;padding:28px 32px 72px}}
 </style></head><body>
-<header class="bar"><svg viewBox="0 0 192 192" width="32" height="32" aria-hidden="true"><path d="M138 45A64 64 0 1 0 129 147" fill="none" stroke="#6cd19a" stroke-width="16" stroke-linecap="round"/><path d="M138 47L96 94l28 38" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="146" cy="138" r="14" fill="#fff"/></svg><h1>Ball tracking (only)<a href="../">Go to Golf swing coach</a></h1><label class="file">Open video<input type="file" id="file" accept="video/*"></label></header>
+<header class="bar"><svg viewBox="0 0 192 192" width="32" height="32" aria-hidden="true"><path d="M58 142C66 96 92 62 146 42" fill="none" stroke="#ffe14d" stroke-width="14" stroke-linecap="round"/><circle cx="58" cy="142" r="24" fill="#fff"/></svg><h1>Ball tracking (only)</h1><label class="file">Open video<input type="file" id="file" accept="video/*"></label></header>
 <div class="work">
 <div class="viewer" id="viewer" hidden>
   <div id="box"><video id="v" muted playsinline preload="auto"></video><canvas id="c"></canvas></div>
