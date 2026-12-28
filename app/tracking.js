@@ -35,7 +35,7 @@
     for (const [ankle, heel, toe, knee] of [[27, 29, 31, 25], [28, 30, 32, 26]]) {
       const hidden = mid(f.map(q => q.p[ankle][2])) < 0.9;
       for (const i of [ankle, heel, toe]) {
-        const long = [0, 1].map(j => rolling(i, j, len)), quick = [0, 1].map(j => rolling(i, j, len / 5));
+        const long = [0, 1].map(j => rolling(i, j, hidden ? len * 2 : len)), quick = [0, 1].map(j => rolling(i, j, len / 5));
         const after = f.map(q => Math.min(1, Math.max(0, (q.t - until) / (len / 5)))), [X, Y] = [0, 1].map(j => long[j].map((x, n) => x + (quick[j][n] - x) * after[n]));
         f.forEach((q, n) => {
           const p = q.p[i], off = Math.hypot((p[0] - X[n]) * aspect, p[1] - Y[n]) / tall, u = hidden ? 0 : Math.min(1, Math.max(0, (off - 0.015) / 0.02)), k = u * u * (3 - 2 * u);
@@ -44,7 +44,35 @@
       }
       if (hidden) { const X = rolling(knee, 0, len / 6), Y = rolling(knee, 1, len / 6); f.forEach((q, n) => q.p[knee] = [X[n], Y[n], q.p[knee][2]]); }
     }
+    calm(f, len, aspect, tall);
     return frames;
+  }
+
+  // The tracker's guess for each joint trembles from picture to picture even when the golfer is still. Fit a short line through the
+  // neighbouring pictures, long enough to flatten the tremble. Where a joint really moves fast that line falls behind, so a
+  // much shorter one takes over. Head, trunk and legs get the full effect; arms, which move fastest, only the short one.
+  function calm(f, len, aspect, tall) {
+    const fit = (v, half) => f.map((q, n) => { // weighted straight line around each frame, read off at that frame
+      let s = 0, sx = 0, sy = 0, xx = 0, xy = 0;
+      for (const dir of [-1, 1]) for (let j = dir < 0 ? n : n + 1; j >= 0 && j < f.length; j += dir) {
+        const d = f[j].t - q.t; if (Math.abs(d) >= half) break;
+        const w = (1 - (d / half) ** 2) ** 2; s += w; sx += w * d; sy += w * v[j]; xx += w * d * d; xy += w * d * v[j];
+      }
+      const det = s * xx - sx * sx; return det > 1e-12 * s * s ? (sy * xx - sx * xy) / det : sy / s;
+    });
+    const clean = v => v.map((x, n) => n && n < v.length - 1 ? Math.max(Math.min(v[n - 1], v[n + 1]), Math.min(x, Math.max(v[n - 1], v[n + 1]))) : x); // drops one-picture spikes
+    const run = (key, i, scale, unit) => {
+      if (!f.every(q => q[key])) return;
+      const arm = i > 12 && i < 23, raw = scale.map((_, j) => f.map(q => q[key][i][j]));
+      const gap = (a, b) => Math.hypot(...scale.map((k, j) => (raw[j][a] - raw[j][b]) * k)) / unit;
+      for (let n = 1; n < f.length - 1; n++) if (Math.min(gap(n, n - 1), gap(n, n + 1)) > Math.max(0.08, gap(n - 1, n + 1) * 1.5)) for (const v of raw) v[n] = (v[n - 1] + v[n + 1]) / 2; // leapt away and straight back
+      const short = raw.map(v => fit(arm ? v : clean(v), len * 0.02)), long = arm ? short : raw.map(v => fit(clean(v), len * 0.1)), trend = arm ? short : raw.map(v => fit(clean(v), len * 0.05)); // a tremble cancels out of the trend, real movement does not
+      f.forEach((q, n) => {
+        const off = Math.hypot(...scale.map((k, j) => (trend[j][n] - long[j][n]) * k)) / unit, u = Math.min(1, Math.max(0, (off - 0.006) / 0.012)), k = u * u * (3 - 2 * u);
+        q[key][i] = [...scale.map((_, j) => long[j][n] + (short[j][n] - long[j][n]) * k), ...q[key][i].slice(scale.length)];
+      });
+    };
+    for (let i = 0; i < f[0].p.length; i++) { run('p', i, [aspect, 1], tall); run('w', i, [1, 1, 1], 1.7); }
   }
 
   // Frame rate from presentation times, snapped to a usual camera rate when close.
@@ -95,6 +123,6 @@
   const verdict = r => r.found < 80 || r.inFrame < 60 || r.jumps > 8 ? 'poor'
     : r.found < 95 || r.body < 80 || r.inFrame < 90 || r.jumps > 2 ? 'fair' : 'good';
 
-  const api = { SEEN, poseAt, hands, steady, frameRate, report, advice, verdict };
+  const api = { SEEN, poseAt, hands, steady, calm, frameRate, report, advice, verdict };
   if (typeof module !== 'undefined') module.exports = api; else root.Tracking = api;
 })(globalThis);

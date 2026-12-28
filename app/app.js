@@ -218,10 +218,11 @@ async function openVideo(file, kept) {
   const fps = await findRate(); if (load !== state.load) return;
   setBusy(false); Object.assign(state, { fps, from: 0, to: v.duration }); $('trim').hidden = false; $('go').textContent = kept ? 'Track again' : 'Track my swing';
   if (!kept) { range(); v.currentTime = 0; return; }
-  const { touched, ...track } = kept.track; Object.assign(state, track, { touched: new Set(touched), steadied: true, pick: 'setup', savedId: kept.swing.id }); range();
+  const { touched, ...track } = kept.track; Object.assign(state, track, { touched: new Set(touched), steadied: true, pick: 'setup', savedId: kept.swing.id, calmed: !!track.calmed }); range();
+  if (!state.calmed) settle(state.found ? state.marks : null, state.to - state.from); // kept by a version that did not take the shake out
   $('kvid').checked = true; $('meas').hidden = false; tabsReady(); tab('coach'); goTo('setup'); showNumbers(); showReport(); $('kmsg').textContent = '';
 }
-const KEEP = ['fps', 'sampled', 'from', 'to', 'frames', 'marks', 'found', 'unsure', 'cut', 'slow', 'slowSet'];
+const KEEP = ['fps', 'sampled', 'from', 'to', 'frames', 'marks', 'found', 'unsure', 'cut', 'slow', 'slowSet', 'calmed'];
 const trackData = () => ({ ...Object.fromEntries(KEEP.map(k => [k, state[k]])), touched: [...state.touched], view: set.view, hand: set.hand, height: set.height,
   cast: state.cast?.done ? { list: state.cast.list, steps: state.cast.steps, done: state.cast.done, now: null, before: null } : null });
 const edge = (k, t) => { state[k] = t; if (state.to - state.from < 0.3) { k === 'from' ? state.to = v.duration : state.from = 0; } range(); };
@@ -308,9 +309,10 @@ $('height').value = set.height;
 $('height').onchange = e => { set.height = +e.target.value; if (state.mine) state.mine.height = set.height; save(); showNumbers(); };
 $('slow').onchange = e => { state.slow = +e.target.value; state.slowSet = true; showNumbers(); showReport(); };
 const aspect = () => v.videoWidth / v.videoHeight;
+const settle = (m, span) => { T.steady(state.frames, m ? m.finish - m.setup : span / 3, aspect(), m ? m.finish + (m.finish - m.setup) / 4 : undefined); state.calmed = true; };
 function locate() {
   const m = S.find(state.frames, aspect()), span = state.to - state.from;
-  if (!state.steadied) { T.steady(state.frames, m ? m.finish - m.setup : span / 3, aspect(), m ? m.finish + (m.finish - m.setup) / 4 : undefined); state.steadied = true; }
+  if (!state.steadied) { settle(m, span); state.steadied = true; }
   state.marks = m || Object.fromEntries(S.NAMES.map((n, i) => [n, state.from + span * (i + 0.5) / 4]));
   state.found = !!m; state.unsure = m?.unsure || []; state.pick = 'setup'; state.slow = m ? S.slowBy(m) : 1; state.slowSet = false; state.touched = new Set();
   state.cut = !!m?.cut;
