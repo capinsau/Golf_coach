@@ -186,6 +186,7 @@ $('speeds').onchange = () => v.playbackRate = speed();
 $('scrub').oninput = e => { if (state.busy) return; endTour(); v.pause(); v.currentTime = e.target.value / 1000 * v.duration; };
 for (const [id, k] of [['tBody', 'body'], ['tPath', 'path']]) $(id).onclick = () => { state[k] = !state[k]; $(id).setAttribute('aria-pressed', state[k]); draw(); };
 addEventListener('keydown', e => {
+  if (document.body.dataset.mode === 'ball') return;
   if ($('play').hidden || /INPUT|BUTTON/.test(e.target.tagName)) return;
   const f = { ' ': toggle, ArrowLeft: () => step(-1), ArrowRight: () => step(1) }[e.key]; if (f) { e.preventDefault(); f(); }
 });
@@ -194,7 +195,15 @@ new ResizeObserver(() => { if ($('box').parentElement.clientWidth !== fitW) fit(
 // ---- Choosing a video and the part to track
 const fail = m => { $('err').textContent = m || ''; $('err').hidden = !m; };
 const range = () => $('range').textContent = `Tracking ${secs(state.from)} to ${secs(state.to)}`;
-$('file').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file && !state.busy) openVideo(file); };
+$('file').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; if (document.body.dataset.mode === 'ball') $('bt').contentWindow.ballOpen?.(file); else if (!state.busy) openVideo(file); };
+
+// ---- Swing coach or ball tracking. The ball tracker has a frame of its own, so its video and trace stay apart from the swing.
+function mode() {
+  const ball = location.hash === '#ball'; if (ball === (document.body.dataset.mode === 'ball')) return;
+  if (ball) { endTour(); v.pause(); sPause(); if (!$('bt').getAttribute('src')) $('bt').src = 'ball-tracking/'; } else $('bt').contentWindow?.ballPause?.();
+  document.body.dataset.mode = ball ? 'ball' : 'coach'; $('bt').hidden = !ball; $(ball ? 'mball' : 'mcoach').setAttribute('aria-current', 'page'); $(ball ? 'mcoach' : 'mball').removeAttribute('aria-current'); scrollTo(0, 0); if (!ball) fit();
+}
+addEventListener('hashchange', mode); $('mcoach').onclick = () => location.hash = 'coach'; $('mball').onclick = document.querySelector('[data-ball]').onclick = () => location.hash = 'ball';
 // A reopened swing brings its own angle, hand and height. state.mine holds the person's usual settings until they choose a new video.
 function useSettings(s) {
   Object.assign(set, s); for (const k in OPTS) $(`${k}-${set[k]}`).checked = true; $('height').value = set.height; guide();
@@ -922,3 +931,4 @@ loadSwings();
 if ('serviceWorker' in navigator && !inFrame() && !globalThis.claude) navigator.serviceWorker.register('./sw.js').catch(e => console.warn(e));
 guide();
 globalThis.swing = state; globalThis.pair = both;
+mode();

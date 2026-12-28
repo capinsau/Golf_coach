@@ -12,3 +12,9 @@ const onBall = p => p.length >= 10 && p.every(q => Math.hypot(q.x - ball(q.i)[0]
 test('follows the ball and not the club', () => { const { path } = run(); assert.ok(onBall(path), JSON.stringify(path)); });
 test('a flickering screen is cancelled out', () => { const { n, path } = run({ flick: true }); assert.equal(n % 2, 0); assert.ok(onBall(path), JSON.stringify(path)); });
 test('nothing moving gives no path', () => { assert.deepEqual(F.follow([[], [], [], [], []], start, { w: W, h: H }), []); });
+test('predicts the rest of the flight from the first part', () => {
+  const size = { w: 720, h: 1280 }, from = { x: 470, y: 1010, d: 13 }, path = F.fly([62, 0.24, -0.05, 0.0033, 0.0002, 740, Math.log(980), 0.05], size, from), all = path.map((p, i) => ({ t: i * 0.02, x: p[0], y: p[1] })), r = F.predict(all.slice(2, 52), from, size), end = r.pts.at(-1), real = all.at(-1);
+  assert.equal(r.slow, 1); assert.ok(r.off < 1.5); assert.ok(Math.hypot(end.x - real.x, end.y - real.y) < 60, JSON.stringify([end, real])); assert.ok(Math.hypot(r.pts[0].x - all[51].x, r.pts[0].y - all[51].y) < 8);
+  const told = F.predict(all.slice(2, 52), from, size, { x: 380, y: 760 }).pts.at(-1); assert.ok(Math.hypot(told.x - 380, told.y - 760) < 25, JSON.stringify(told));
+});
+test('too few points give no prediction', () => assert.equal(F.predict([{ t: 0.1, x: 1, y: 1 }], { x: 0, y: 0, d: 10 }, { w: 720, h: 1280 }), null));

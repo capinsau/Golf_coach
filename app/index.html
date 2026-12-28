@@ -16,6 +16,8 @@ h1,h2,h3,h4{font-weight:700;line-height:1.2;letter-spacing:-.012em;margin:0}h1{f
 p{margin:0;max-width:66ch}
 .bar{background:var(--field);color:#fff;display:flex;align-items:center;gap:12px;padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));border-bottom:1px solid #2b342f}.bar h1{flex:1}.bar svg{flex:none}
 .work{display:grid}
+#modes{background:var(--field);display:flex;gap:8px;padding:8px 16px;border-bottom:1px solid #2b342f}#modes button{flex:1;max-width:260px;border-color:#3a453f;color:#cfd8d2;padding:8px 10px}#modes button[aria-current]{background:#e9efeb;border-color:#e9efeb;color:#171d1a}#modes :focus-visible{outline-color:#6cd19a}
+#bt{border:0;width:100%;display:block;flex:1;min-height:0;background:var(--bg)}body[data-mode=ball]{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}body[data-mode=ball] .work{display:none}
 .viewer{background:var(--field);color:#fff;align-content:start;display:grid;padding-bottom:18px;color-scheme:dark;--ink:#fff;--soft:#a9b5ad;--line:#3a453f;--key:#fff;--onkey:#171d1a;--panel:#232b27;--raise:#46524b;--flag:#ff9d94}
 .stage{display:grid;place-items:center;padding:12px 0}
 .box{position:relative;line-height:0;touch-action:manipulation;overflow:hidden;border-radius:6px}
@@ -96,12 +98,14 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 #save{background:var(--panel);border-radius:10px;padding:20px}#warn{color:var(--flag);font-weight:600}
 </style></head><body data-tab="video">
 <header class="bar"><svg viewBox="0 0 192 192" width="32" height="32" aria-hidden="true"><path d="M138 45A64 64 0 1 0 129 147" fill="none" stroke="#6cd19a" stroke-width="16" stroke-linecap="round"/><path d="M138 47L96 94l28 38" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="146" cy="138" r="14" fill="#fff"/></svg><h1>Golf swing coach</h1><div><input class="vh" type="file" id="file" accept="video/*"><label class="file" for="file" id="fl">Open video</label></div></header>
+<nav id="modes" aria-label="What to use"><button id="mcoach" aria-current="page">Swing coach</button><button id="mball">Ball tracking (only)</button></nav>
+<iframe id="bt" title="Ball tracking (only)" allow="web-share" hidden></iframe>
 <div class="work">
 <section class="viewer" aria-label="Swing video">
   <div class="stage">
     <div class="guide" id="guide">
       <svg viewBox="0 0 300 260" role="img" aria-labelledby="gt"><title id="gt">Where to put the phone, seen from above</title><g id="plan"></g></svg>
-      <div><h2 id="gh"></h2><ul id="gl"></ul><label class="file main" for="file">Choose a swing video</label><p class="note">Your video stays on this device.</p><p class="note"><a href="ball-tracking/" style="color:inherit">Ball tracking (only)</a>: follow the ball and download the video</p></div>
+      <div><h2 id="gh"></h2><ul id="gl"></ul><label class="file main" for="file">Choose a swing video</label><p class="note">Your video stays on this device.</p><h3 style="margin-top:28px">Just want to follow the ball?</h3><p class="note">Upload a video, get the path of the ball drawn on it, and export it. No swing check.</p><button data-ball style="margin-top:12px">Ball tracking (only)</button></div>
     </div>
     <div class="box" id="box" hidden><video id="v" muted playsinline preload="auto"></video><canvas id="c"></canvas>
       <div id="tour" hidden><div aria-live="polite"><strong id="tt"></strong><p id="tp"></p></div><div class="row"><button id="tnext">Next</button><button id="tstop">Close</button></div></div></div>
@@ -171,7 +175,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   <section class="stack">
     <h2>Ball</h2><p id="ballp" aria-live="polite"></p>
     <div class="row"><button id="ballgo" class="main">Find the ball</button><button id="balltap">Point to it myself</button></div>
-    <p class="note"><a href="ball-tracking/" style="color:inherit">Ball tracking (only)</a>: draw the path of the ball and download the video</p>
+    <p class="note">To draw the path of the ball and export the video, use Ball tracking (only) at the top of the app.</p>
     <div class="stack" id="ballpick" hidden><p>Tap the ball in this picture. It shows the top of your swing.</p><canvas id="ballc" aria-label="The top of your swing. Tap the ball."></canvas><div class="row"><button id="ballx">Cancel</button></div></div>
     <div class="stack" id="ballres" hidden>
       <div id="ballpics"></div>
