@@ -122,7 +122,7 @@ function paint(g, W, H, now, opt) {
   if (!p) return;
   const line = (a, b, col) => {
     const sure = p[a][2] >= T.SEEN && p[b][2] >= T.SEEN;
-    g.beginPath(); g.moveTo(p[a][0] * W, p[a][1] * H); g.lineTo(p[b][0] * W, p[b][1] * H);
+    g.beginPath(); g.moveTo(p[b][0] * W, p[b][1] * H); g.lineTo(p[a][0] * W, p[a][1] * H); // from the far end, so dots on a shin start at the foot and do not crawl
     g.lineCap = sure ? 'round' : 'butt'; g.setLineDash(sure ? [] : [u * 2, u * 1.6]);
     g.lineWidth = u * 2.1; g.strokeStyle = 'rgba(0,0,0,.45)'; g.stroke();
     g.lineWidth = u * 1.3; g.strokeStyle = col; g.stroke();
@@ -218,8 +218,8 @@ async function openVideo(file, kept) {
   const fps = await findRate(); if (load !== state.load) return;
   setBusy(false); Object.assign(state, { fps, from: 0, to: v.duration }); $('trim').hidden = false; $('go').textContent = kept ? 'Track again' : 'Track my swing';
   if (!kept) { range(); v.currentTime = 0; return; }
-  const { touched, ...track } = kept.track; Object.assign(state, track, { touched: new Set(touched), steadied: true, pick: 'setup', savedId: kept.swing.id, calmed: !!track.calmed }); range();
-  if (!state.calmed) settle(state.found ? state.marks : null, state.to - state.from); // kept by a version that did not take the shake out
+  const { touched, ...track } = kept.track; Object.assign(state, track, { touched: new Set(touched), steadied: true, pick: 'setup', savedId: kept.swing.id, calmed: track.calmed }); range();
+  if (state.calmed !== CALM) settle(state.found ? state.marks : null, state.to - state.from); // kept by a version that did not take the shake out
   $('kvid').checked = true; $('meas').hidden = false; tabsReady(); tab('coach'); goTo('setup'); showNumbers(); showReport(); $('kmsg').textContent = '';
 }
 const KEEP = ['fps', 'sampled', 'from', 'to', 'frames', 'marks', 'found', 'unsure', 'cut', 'slow', 'slowSet', 'calmed'];
@@ -309,7 +309,8 @@ $('height').value = set.height;
 $('height').onchange = e => { set.height = +e.target.value; if (state.mine) state.mine.height = set.height; save(); showNumbers(); };
 $('slow').onchange = e => { state.slow = +e.target.value; state.slowSet = true; showNumbers(); showReport(); };
 const aspect = () => v.videoWidth / v.videoHeight;
-const settle = (m, span) => { T.steady(state.frames, m ? m.finish - m.setup : span / 3, aspect(), m ? m.finish + (m.finish - m.setup) / 4 : undefined); state.calmed = true; };
+const CALM = 2; // raise when steadying improves, so kept videos are done again on opening
+const settle = (m, span) => { T.steady(state.frames, m ? m.finish - m.setup : span / 3, aspect(), m ? m.finish + (m.finish - m.setup) / 4 : undefined, m ? m.setup : null); state.calmed = CALM; };
 function locate() {
   const m = S.find(state.frames, aspect()), span = state.to - state.from;
   if (!state.steadied) { settle(m, span); state.steadied = true; }

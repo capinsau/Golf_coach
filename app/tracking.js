@@ -27,11 +27,30 @@
   // Feet stay planted for most of a swing, but the tracker lets a half-hidden foot slide about. Hold such a foot where it
   // usually is over a stretch of about one swing (len, in seconds of video), which still follows a drifting camera or a real
   // step. After the swing (until), when people walk off, it follows sooner. A clearly seen foot only loses its small jitter, so a lifting heel still shows. Changes the frames in place.
-  function steady(frames, len, aspect, until = Infinity) {
+  function steady(frames, len, aspect, until = Infinity, setup = null) {
     const f = frames.filter(q => q.p); if (f.length < 5) return frames;
     const mid = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
     const tall = mid(f.map(q => Math.hypot((q.p[27][0] - q.p[11][0]) * aspect, q.p[27][1] - q.p[11][1]))) / 0.78 || 1;
     const rolling = (i, j, width) => { const v = f.map(q => q.p[i][j]); let a = 0, b = 0; return f.map(q => { while (f[a].t < q.t - width / 2) a++; while (b < f.length && f[b].t <= q.t + width / 2) b++; return mid(v.slice(a, b)); }); };
+    // During the swing a hidden foot is not allowed to slide at all: it stays at one distance from the other, clear foot's toe,
+    // which only moves if the camera does. Goes back before setup for as long as that toe had been planted there.
+    const plant = (ids, other) => {
+      if (mid(f.map(q => q.p[other][2])) < 0.9) return;
+      const at = f.reduce((b, q, n) => Math.abs(q.t - setup) < Math.abs(f[b].t - setup) ? n : b, 0), O = [0, 1].map(j => rolling(other, j, len / 2));
+      const away = n => Math.hypot((O[0][n] - O[0][at]) * aspect, O[1][n] - O[1][at]) / tall;
+      let a = at; while (a > 0 && away(a - 1) < 0.015) a--;
+      let b = at; while (b + 1 < f.length && f[b + 1].t <= until) b++;
+      // Small shifts of that toe are its own, not the camera's, and once the ball is gone (about three quarters through) it may lift or turn.
+      const last = f.reduce((k, q, n) => q.t <= setup + len * 0.75 ? n : k, at);
+      const go = [0, 1].map(j => f.map((_, n) => { const k = Math.min(last, Math.max(a, n)); return (O[j][k] - O[j][at]) * Math.max(0, 1 - 0.015 / (away(k) || 1)); }));
+      const fade = len / 5, side = q => Math.min(1, a ? Math.max(0, 1 - (f[a].t - q.t) / fade) : 1, b < f.length - 1 ? Math.max(0, 1 - (q.t - f[b].t) / fade) : 1);
+      for (const i of ids) {
+        const near = f.slice(a, b + 1).map((q, n) => ({ q: q.p[i], n: a + n })), still = near.filter(({ n }) => n <= at); // standing at address is when the tracker gets a half-hidden foot right
+        const top = still.length > 4 ? still : [...near].sort((x, y) => y.q[2] - x.q[2]).slice(0, Math.max(5, near.length >> 1)); // or else where it was seen best
+        const keep = [0, 1].map(j => mid(top.map(({ q, n }) => q[j] - go[j][n])));
+        f.forEach((q, n) => { const k = side(q), p = q.p[i]; q.p[i] = [p[0] + (go[0][n] + keep[0] - p[0]) * k, p[1] + (go[1][n] + keep[1] - p[1]) * k, p[2]]; });
+      }
+    };
     for (const [ankle, heel, toe, knee] of [[27, 29, 31, 25], [28, 30, 32, 26]]) {
       const hidden = mid(f.map(q => q.p[ankle][2])) < 0.9;
       for (const i of [ankle, heel, toe]) {
@@ -42,6 +61,8 @@
           q.p[i] = [X[n] + (p[0] - X[n]) * k, Y[n] + (p[1] - Y[n]) * k, p[2]];
         });
       }
+      if (hidden && setup !== null) plant([ankle, heel, toe], ankle === 27 ? 32 : 31);
+      if (hidden) for (const i of [ankle, heel, toe, knee]) { const v = mid(f.map(q => q.p[i][2])); for (const q of f) q.p[i] = [q.p[i][0], q.p[i][1], i === knee ? v : Math.min(v, SEEN - 0.01)]; } // always drawn the same way, instead of flickering between sure and unsure
       if (hidden) { const X = rolling(knee, 0, len / 6), Y = rolling(knee, 1, len / 6); f.forEach((q, n) => q.p[knee] = [X[n], Y[n], q.p[knee][2]]); }
     }
     calm(f, len, aspect, tall);
