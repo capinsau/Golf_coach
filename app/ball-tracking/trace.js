@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id), B = globalThis.Ball, F = globalThis.Flight, v = $('v'), c = $('c'), g = c.getContext('2d');
 // rest: the predicted part after the last tracked point, [{t, x, y}]. land: where the person says it comes down. full: show the whole path, whatever the time.
 // ball: where it lay {x, y, r} and hit: the time it was struck. pts: [{t, x, y}] in the air. Places are parts of the picture, 0 to 1.
-const st = { load: 0, fps: 30, shown: 0, busy: false, stop: false, ball: null, hit: null, pts: [], mode: null, aim: null, finish: true, land: null, rest: null, off: 0, full: false, color: '#ffe14d', url: null, out: null };
+const st = { load: 0, fps: 30, shown: 0, busy: false, stop: false, ball: null, hit: null, pts: [], mode: null, aim: null, finish: true, land: null, rest: null, odd: false, high: false, full: false, color: '#ffe14d', url: null, out: null };
 const RVFC = 'requestVideoFrameCallback' in HTMLVideoElement.prototype, wait = ms => new Promise(r => setTimeout(r, ms));
 const fail = m => { $('err').textContent = m || ''; $('err').hidden = !m; };
 
@@ -38,8 +38,10 @@ function trace(x, W, H, t) { // the path up to time t: solid where the ball was 
 // Work out the rest of the flight from the tracked part, and fit it into the time that is left in the video.
 function plan() {
   st.rest = null; if (st.hit == null || !st.pts.length) return; const W = v.videoWidth, H = v.videoHeight, last = st.pts.at(-1).t;
-  const p = F.predict(st.pts.map(q => ({ t: q.t - st.hit, x: q.x * W, y: q.y * H })), { x: st.ball.x * W, y: st.ball.y * H, d: st.ball.r * 2 * W }, { w: W, h: H }, st.land && { x: st.land.x * W, y: st.land.y * H });
-  if (!p || p.pts.length < 2) return; st.off = p.off / (Math.max(W, H) / 1280); const from = last - st.hit, long = p.pts.at(-1).t - from, k = Math.min(1, Math.max(1.5, v.duration - last - 0.3) / long, 6 / long);
+  const guess = land => F.predict(st.pts.map(q => ({ t: q.t - st.hit, x: q.x * W, y: q.y * H })), { x: st.ball.x * W, y: st.ball.y * H, d: st.ball.r * 2 * W }, { w: W, h: H }, land), own = guess(), p = st.land ? guess({ x: st.land.x * W, y: st.land.y * H }) : own;
+  st.high = !!(st.land && own?.pts.length && st.land.y * H < own.pts.at(-1).y - H * 0.03); // well above where the ground meets the sky
+  if (!p || p.pts.length < 2) return; // A net or a screen ends the flight early, or bends it. A long look at a real flight may stray a little more from the model.
+  const seen = (last - st.hit) / p.slow; st.odd = seen < 0.35 || p.off / (Math.max(W, H) / 1280) > 1.2 + seen; const from = last - st.hit, long = p.pts.at(-1).t - from, k = Math.min(1, Math.max(1.5, v.duration - last - 0.3) / long, 6 / long);
   st.rest = p.pts.map(q => ({ t: last + (q.t - from) * k, x: q.x / W, y: q.y / H }));
 }
 function draw() {
@@ -67,7 +69,7 @@ addEventListener('resize', fit);
 function view() {
   const has = st.hit != null; for (const id of ['prev', 'play', 'next', 'scrub', 'fix', 'again', 'del', 'cut', 'make', 'file']) $(id).disabled = st.busy; for (const e of document.querySelectorAll('fieldset input')) e.disabled = st.busy;
   $('work').hidden = !st.busy; $('s1').hidden = !v.videoWidth || st.busy || has; $('s2').hidden = $('s3').hidden = !has || st.busy; $('fixer').hidden = st.mode !== 'fix'; $('fix').setAttribute('aria-pressed', st.mode === 'fix'); $('fix').textContent = st.mode === 'fix' ? 'Done fixing' : 'Fix the trace'; $('landing').setAttribute('aria-pressed', st.mode === 'land'); $('landing').textContent = st.mode === 'land' ? 'Now press where it lands' : 'Move where it lands'; $('guess').hidden = !st.land; $('landing').disabled = st.busy || st.pts.length < 3 || !st.finish; $('fin').checked = st.finish;
-  $('m4').textContent = st.rest ? (st.off > 1.5 && !st.land ? 'The ball did not move like one in free flight. That is normal with a net or a simulator screen, so this part may look wrong.' : st.land ? 'The dashed line is worked out from the part the camera saw and the landing you set.' : 'The dashed line is a guess, worked out from the part the camera saw. It does not know about slopes, wind or the bounce.') : 'There are too few tracked points to work out the rest. Add more with Fix the trace, or set where it lands.';
+  $('m4').textContent = st.rest ? (st.odd && !st.land ? 'The ball did not move like one in free flight. That is normal with a net or a simulator screen, so this part may look wrong.' : st.high ? 'That spot looks like it is up in the sky, so the ball seems to stop in mid air. Try lower down, near where the ground meets the sky, or use the app\'s guess.' : st.land ? 'The dashed line is worked out from the part the camera saw and the landing you set.' : 'The dashed line is a guess, worked out from the part the camera saw. It does not know about slopes, wind or the bounce.') : 'There are too few tracked points to work out the rest. Add more with Fix the trace, or set where it lands.';
   $('box').classList.toggle('pick', !st.busy && !!st.mode);
   $('make').disabled = st.busy || !st.pts.length; const [a, b] = range(); $('m3').textContent = !st.pts.length ? 'Add at least one point to the trace first.' : `${(b - a).toFixed(1)} s of video. Keep this page open while it is made.`; draw();
 }
@@ -139,7 +141,7 @@ async function find(x, y) {
   } catch (e) { console.error(e); if (!gone()) over('That video did not load properly. Try again.'); return; }
   try { await seek((st.pts.at(-1)?.t ?? st.hit) + 0.4 * dt); } catch {} if (gone()) return;
   busy(false); if (!st.pts.length) { st.mode = 'fix'; $('m2').textContent = 'The hit was found, but the ball could not be followed after it. Step forward and add points where you can see it.'; } else $('m2').textContent = `Followed the ball for ${st.pts.length} pictures. Play it and check that the solid line stays on the ball.`;
-  changed(); if (st.off > 1.5) { st.finish = false; view(); } show(st.pts.at(-1)?.t ?? st.hit); st.full = true; draw();
+  changed(); if (st.odd) { st.finish = false; view(); } show(st.pts.at(-1)?.t ?? st.hit); st.full = true; draw();
 }
 
 // ---- Making the video: every picture is drawn with the trace and written to a new file
