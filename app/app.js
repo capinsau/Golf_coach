@@ -91,7 +91,6 @@ function guide() {
 }
 
 // ---- Drawing
-const LINES = [[11, 12], [23, 24], [11, 23], [12, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
 let fitW = 0;
 function fit() {
   const wide = $('box').parentElement.clientWidth; if (!v.videoWidth || !wide) return; fitW = wide;
@@ -113,7 +112,7 @@ function get3() {
 }
 function draw3() {
   if ($('fig').hidden) return;
-  F.paint($('fig').getContext('2d'), $('fig').width, $('fig').height, get3(), get3() && F.at(get3(), state.shown, 0.15), { ...view3, hand: set.hand, filmed: set.view, now: state.shown, dpr: Math.min(devicePixelRatio || 1, 3), colors: { lead: RED, trail: BLUE, path: LIME } });
+  F.paint($('fig').getContext('2d'), $('fig').width, $('fig').height, get3(), get3() && F.at(get3(), state.shown, 0.15), { ...view3, hand: set.hand, filmed: set.view, now: state.shown, marks: state.marks, dpr: Math.min(devicePixelRatio || 1, 3), colors: { lead: RED, trail: BLUE, path: LIME } });
   const up = view3.pitch > 1.5, is = n => up ? n === 'up' : view3.pitch === 0 && n !== 'up' && Math.abs(view3.yaw - F.turnFor(set.view, n, set.hand)) < 0.01;
   for (const b of $('figv').children) b.setAttribute('aria-pressed', is(b.dataset.v));
   $('fign').textContent = up ? 'Yellow line: shoulders. White line: hips.' : is(set.view) ? 'Drag to turn it.' : 'Depth is a guess from one camera, so this side is rough.';
@@ -135,36 +134,56 @@ function handLine(f, m, ratio) {
   const len = m?.finish > m?.setup ? m.finish - m.setup : Math.max(1, (f.at(-1).t - f[0].t) / 3), key = [f.length, len.toFixed(2), state.steadied, state.calmed, state.busy && f === state.frames].join(), had = lines.get(f); if (had?.key === key) return had.line;
   const line = T.handPath(f, len, ratio); lines.set(f, { key, line }); return line;
 }
+// How tall the golfer stands in the picture, as a share of its height.
+const talls = new WeakMap();
+function tall(f) {
+  const had = talls.get(f); if (had?.n === f.length) return had.x;
+  const l = f.filter(q => q.p).map(({ p }) => (p[27][1] + p[28][1] - p[7][1] - p[8][1]) / 2).sort((a, b) => a - b), x = l[Math.floor(l.length * 0.8)] || 0.5; talls.set(f, { n: f.length, x }); return x;
+}
+// The golfer in the same solid shapes as the 3D figure, but slimmer and see-through. What the camera cannot see fades instead of guessing out loud.
+function body(g, W, H, p, tall, right) {
+  const k = tall / 1.6, P = p.map(q => [q[0] * W, q[1] * H]), shape = parts => {
+    const path = new Path2D(); for (const part of parts) { Figure.hull(part.flatMap(([q, r]) => Array.from({ length: 16 }, (_, i) => [q[0] + Math.cos(i * Math.PI / 8) * r * k, q[1] + Math.sin(i * Math.PI / 8) * r * k]))).forEach((a, i) => path[i ? 'lineTo' : 'moveTo'](...a)); path.closePath(); } return path;
+  };
+  const put = (parts, col, alpha) => {
+    const path = shape(parts), xs = parts.flat().map(([q]) => q[0]), ys = parts.flat().map(([q]) => q[1]), s = g.createLinearGradient(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys) + 1);
+    s.addColorStop(0, `color-mix(in srgb, ${col}, #fff 25%)`); s.addColorStop(0.5, col); s.addColorStop(1, `color-mix(in srgb, ${col}, #000 22%)`);
+    g.globalAlpha = alpha * 0.5; g.strokeStyle = '#06180e'; g.lineWidth = Math.max(1, k * 0.012); g.lineJoin = 'round'; g.stroke(path); g.globalAlpha = alpha; g.fillStyle = s; g.fill(path);
+  };
+  const seen = ids => { const x = Math.min(1, Math.max(0, (Math.min(...ids.map(i => p[i][2])) - 0.3) / 0.45)); return x * x * (3 - 2 * x); };
+  g.save(); g.setLineDash([]);
+  put([[[P[11], 0.03], [P[12], 0.03], [P[23], 0.035], [P[24], 0.035]]], '#e9eee9', 0.32);
+  const legs = [[23, 25, 27, 29, 31], [24, 26, 28, 30, 32]].map(l => ({ l, s: seen(l) })).sort((a, b) => a.s - b.s);
+  for (const { l: [h, n, a, heel, toe], s } of legs) put([[[P[h], 0.04], [P[n], 0.032]], [[P[n], 0.032], [P[a], 0.024]], [[P[a], 0.024], [P[heel], 0.022]], [[P[heel], 0.022], [P[toe], 0.02]]], '#e9eee9', 0.3 + 0.5 * s);
+  const arms = [[11, 13, 15, right ? RED : BLUE], [12, 14, 16, right ? BLUE : RED]].map(l => ({ l, s: seen(l.slice(0, 3)) })).sort((a, b) => a.s - b.s);
+  for (const { l: [sh, e, w, col], s } of arms) put([[[P[sh], 0.036], [P[e], 0.028]], [[P[e], 0.028], [P[w], 0.021]]], col, 0.18 + 0.7 * s);
+  g.globalAlpha = 0.9; g.beginPath(); g.arc((P[7][0] + P[8][0]) / 2, (P[7][1] + P[8][1]) / 2, k * 0.115, 0, 7); g.lineWidth = Math.max(2, k * 0.018); g.strokeStyle = '#fff'; g.stroke();
+  g.restore();
+}
 // opt: {body, path}, plus {frames, hand, marks} for a swing other than the open one
 function paint(g, W, H, now, opt) {
   const u = Math.max(2, Math.min(W, H) / 130), f = opt.frames || state.frames;
   if (opt.path && f.length && !(opt === state && state.tour?.show)) {
-    g.lineWidth = u * 0.9; g.strokeStyle = LIME; g.lineJoin = g.lineCap = 'round'; g.setLineDash([]); g.beginPath();
-    const l = []; let was = null; // a curve through the points, broken where the hands were lost
-    const put = () => { const n = l.length; if (n > 1) { g.moveTo(...l[0]); for (let i = 0; i < n - 1; i++) { const a = l[Math.max(0, i - 1)], b = l[i], c = l[i + 1], d = l[Math.min(n - 1, i + 2)]; g.bezierCurveTo(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0], c[1]); } } l.length = 0; };
-    for (const q of handLine(f, opt.marks, W / H)) {
-      if (!q) { put(); was = null; continue; }
-      if (q[0] > now + 0.001) { if (was && now > was[0]) { const k = (now - was[0]) / (q[0] - was[0]); l.push([(was[1] + (q[1] - was[1]) * k) * W, (was[2] + (q[2] - was[2]) * k) * H]); } break; }
-      l.push([q[1] * W, q[2] * H]); was = q;
+    g.lineJoin = g.lineCap = 'round'; g.setLineDash([]);
+    const m = opt.marks, back = [], down = []; let was = null; // from setup to finish, with the backswing fainter so the two do not tangle
+    for (const q of handLine(f, m, W / H)) {
+      if (!q || (m && q[0] < m.setup - 0.001)) { was = null; continue; }
+      if (m && q[0] > m.finish + 0.001) break;
+      const past = q[0] > now + 0.001; if (past && !(was && now > was[0])) break;
+      const k = past ? (now - was[0]) / (q[0] - was[0]) : 1, at = past ? was.map((x, i) => x + (q[i] - x) * k) : q, to = m && at[0] <= m.top + 0.001 ? back : down;
+      if (!was) to.push([]); else if (to === down && m && !down.length) to.push([[was[1] * W, was[2] * H]]);
+      to.at(-1).push([at[1] * W, at[2] * H]); if (past) break; was = q;
     }
-    put();
-    g.stroke();
+    for (const [runs, a] of [[back, now > (m?.top ?? 0) + 0.001 ? 0.4 : 1], [down, 1]]) for (const [col, w] of [['rgba(0,0,0,.35)', 1.7], [LIME, 1]]) {
+      g.globalAlpha = a; g.lineWidth = u * w; g.strokeStyle = col; g.beginPath();
+      for (const l of runs) l.forEach((q, i) => { if (!i) return g.moveTo(...q); const o = l[Math.max(0, i - 2)], b = l[i - 1], d = l[Math.min(l.length - 1, i + 1)]; g.bezierCurveTo(b[0] + (q[0] - o[0]) / 6, b[1] + (q[1] - o[1]) / 6, q[0] - (d[0] - b[0]) / 6, q[1] - (d[1] - b[1]) / 6, ...q); });
+      g.stroke();
+    }
+    g.globalAlpha = 1;
   }
   const p = opt.body && T.poseAt(f, now);
   if (!p) return;
-  const line = (a, b, col) => {
-    const sure = p[a][2] >= T.SEEN && p[b][2] >= T.SEEN;
-    g.beginPath(); g.moveTo(p[b][0] * W, p[b][1] * H); g.lineTo(p[a][0] * W, p[a][1] * H); // from the far end, so dots on a shin start at the foot and do not crawl
-    g.lineCap = sure ? 'round' : 'butt'; g.setLineDash(sure ? [] : [u * 2, u * 1.6]);
-    g.lineWidth = u * 2.1; g.strokeStyle = 'rgba(0,0,0,.45)'; g.stroke();
-    g.lineWidth = u * 1.3; g.strokeStyle = col; g.stroke();
-  };
-  LINES.forEach(([a, b]) => line(a, b, '#fff'));
-  const right = (opt.hand || set.hand) === 'right', L = right ? RED : BLUE, R = right ? BLUE : RED; // lead arm is the left one for right-handers
-  line(12, 14, R); line(14, 16, R); line(11, 13, L); line(13, 15, L);
-  g.setLineDash([]);
-  g.beginPath(); g.arc((p[7][0] + p[8][0]) / 2 * W, (p[7][1] + p[8][1]) / 2 * H, u * 5, 0, 7);
-  g.lineWidth = u * 1.1; g.strokeStyle = '#fff'; g.stroke();
+  body(g, W, H, p, tall(f) * H, (opt.hand || set.hand) === 'right');
 }
 // ---- Time and playback
 const RVFC = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
@@ -890,8 +909,8 @@ function sDraw(i) {
 function sFigures() {
   const f = $('sfig'), W = f.width, Hh = f.height, x = f.getContext('2d'), [a, b] = both.sides, ORANGE = '#ffa62b', one = { yaw: both.yaw, pitch: both.pitch, hand: a.hand, filmed: a.view, dpr: Math.min(devicePixelRatio || 1, 2) };
   if (!W) return; if (pic2.width !== W || pic2.height !== Hh) { pic2.width = W; pic2.height = Hh; }
-  F.paint(x, W, Hh, b.model, F.at(b.model, b.shown, 0.15 * (b.slow || 1)), { ...one, now: b.shown, colors: { lead: RED, trail: BLUE, path: '#fff' } });
-  F.paint(pic2.getContext('2d'), W, Hh, a.model, F.at(a.model, a.shown, 0.15 * (a.slow || 1)), { ...one, now: a.shown, bare: true, tint: ORANGE, colors: { lead: ORANGE, trail: ORANGE, path: ORANGE } });
+  F.paint(x, W, Hh, b.model, F.at(b.model, b.shown, 0.15 * (b.slow || 1)), { ...one, now: b.shown, marks: b.marks, colors: { lead: RED, trail: BLUE, path: '#fff' } });
+  F.paint(pic2.getContext('2d'), W, Hh, a.model, F.at(a.model, a.shown, 0.15 * (a.slow || 1)), { ...one, now: a.shown, marks: a.marks, bare: true, tint: ORANGE, colors: { lead: ORANGE, trail: ORANGE, path: ORANGE } });
   x.globalAlpha = 0.62; x.drawImage(pic2, 0, 0); x.globalAlpha = 1;
   const up = both.pitch > 1.5; for (const q of $('sviews').children) q.setAttribute('aria-pressed', up ? q.dataset.v === 'up' : both.pitch === 0 && q.dataset.v !== 'up' && Math.abs(both.yaw - F.turnFor(a.view, q.dataset.v, a.hand)) < 0.01);
 }

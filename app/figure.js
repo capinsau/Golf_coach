@@ -16,14 +16,16 @@
       const a = Math.min(lo, Math.max(0, n - 1)); let b = n; while (b + 1 < ok.length && (ok[b + 1].t <= f.t + win || b === n)) b++;
       return f.p.map((q, i) => { let s = 0; for (let j = a; j <= b; j++) s += ok[j].w[i][2]; return [(q[0] - c[0]) * k * size, (q[1] - c[1]) * size, s / (b - a + 1)]; });
     });
+    // The line the hands draw is the same smooth one as on the video. It rides along as an extra point while the figure is levelled.
+    const T = root.Tracking, t = ok.map(f => f.t), flat = T && T.handPath(ok, 1.3 * o.slow, k), deep = raw.map(q => (q[15][2] + q[16][2]) / 2), Z = T ? T.glide(t, [deep], Math.max(0.12 * o.slow, (t.at(-1) - t[0]) / (t.length - 1) * 4.1), t.map(() => 1))[0] : deep;
+    raw.forEach((q, i) => { const l = flat?.[i], m = mid(q[15], q[16]); q.push(l ? [(l[1] - c[0]) * k * size, (l[2] - c[1]) * size, Z[i]] : [m[0], m[1], Z[i]]); });
     // A phone looking slightly down shows the farther foot higher. Level the feet using setup.
     const s = raw[ok.indexOf(S)], L = mid(s[29], s[31]), R = mid(s[30], s[32]), dz = L[2] - R[2], tilt = Math.abs(dz) > 0.15 ? Math.max(-0.5, Math.min(0.5, (L[1] - R[1]) / dz)) : 0, z0 = (L[2] + R[2]) / 2;
     for (const f of raw) for (const q of f) q[1] -= tilt * (q[2] - z0);
     // Down the line, depth runs along the target line, where a golfer stands close to upright at setup. A tilted phone makes them lean, so take that out.
     if (o.view === 'dtl') { const up = mid(s[11], s[12]), low = mid(L, R), lean = Math.max(-0.7, Math.min(0.7, (up[2] - low[2]) / ((up[1] - low[1]) || 1))), y0 = low[1]; for (const f of raw) for (const q of f) q[2] -= lean * (q[1] - y0) + low[2]; }
-    const foot = mid(L, R), t = ok.map(f => f.t), hs = raw.map(q => mid(q[15], q[16])); // the line the hands draw is smoothed on its own
-    const H = root.Tracking ? root.Tracking.glide(t, [0, 1, 2].map(j => hs.map(q => q[j])), Math.max(0.1 * o.slow, (t.at(-1) - t[0]) / (t.length - 1) * 3.1), t.map(() => 1)) : null;
-    return { foot, path: ok.map((f, i) => ({ t: f.t, q: raw[i], h: H ? H.map(v => v[i]) : hs[i] })), ground: Math.max(...[29, 30, 31, 32].map(i => s[i][1])) + 0.03 };
+    const foot = mid(L, R), hs = raw.map(f => f.pop());
+    return { foot, path: ok.map((f, i) => ({ t: f.t, q: raw[i], h: hs[i] })), ground: Math.max(...[29, 30, 31, 32].map(i => s[i][1])) + 0.03 };
   }
   // The figure at any moment, blended between frames. Null where the tracker had nobody for a while.
   function at(model, t, gap) {
@@ -62,8 +64,9 @@
     const tip = G(1.05, 0), b1 = G(0.93, 0.07), b2 = G(0.93, -0.07); line(G(0, 0), tip, 'rgba(255,255,255,.55)', W / 200); line(b1, tip, 'rgba(255,255,255,.55)', W / 200); line(b2, tip, 'rgba(255,255,255,.55)', W / 200);
     if (Math.abs(tip[0] - W / 2) > u * 0.4) { g.fillStyle = 'rgba(255,255,255,.8)'; g.font = `${Math.round(Math.max(W / 24, 11 * (v.dpr || 1)))}px "Hanken Grotesk", system-ui, sans-serif`; g.textAlign = tip[0] > W / 2 ? 'right' : 'left'; g.fillText('Target', Math.min(W - 4, Math.max(4, tip[0])), tip[1] + H * 0.045); }
     }
-    const items = [], done = model.path.filter(q => q.t <= v.now + 0.001), skip = Math.max(1, Math.floor(done.length / 220));
-    for (let i = skip; i < done.length; i += skip) { const a = px(done[i - skip].h), b = px(done[i].h); items.push([(a[2] + b[2]) / 2, () => line(a, b, v.colors.path, W / 130)]); }
+    const items = [], m = v.marks, done = model.path.filter(q => q.t <= v.now + 0.001 && (!m || (q.t >= m.setup - 0.001 && q.t <= m.finish + 0.001))), skip = Math.max(1, Math.floor(done.length / 220));
+    const dots = done.filter((_, i) => i % skip === 0 || i === done.length - 1), pt = dots.map(q => px(q.h)), half = (a, b) => a.map((x, i) => (x + b[i]) / 2), n = pt.length - 1;
+    for (let i = 0; i <= n && n; i++) { const b = pt[i], a = i ? half(pt[i - 1], b) : b, e = i < n ? half(b, pt[i + 1]) : b, old = m && v.now > m.top + 0.001 && dots[i].t <= m.top + 0.001; items.push([b[2], () => { g.strokeStyle = old ? `color-mix(in srgb, ${v.colors.path} 50%, #26302b)` : v.colors.path; g.lineWidth = W / 130; g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo(b[0], b[1], e[0], e[1]); g.stroke(); }]); }
     if (pts) {
       const P = pts.map(px), skin = v.tint || '#e3b48f', cloth = v.tint || '#e9eee9', legs = v.tint || '#8fa597';
       const shade = (x0, y0, x1, y1, col) => { const s = g.createLinearGradient(x0, y0, x1, y1); s.addColorStop(0, `color-mix(in srgb, ${col}, #fff 22%)`); s.addColorStop(0.45, col); s.addColorStop(1, `color-mix(in srgb, ${col}, #000 38%)`); return s; };
@@ -81,6 +84,6 @@
       if (up > 0.7) for (const [a, b, col] of [[23, 24, v.tint || '#fff'], [11, 12, v.tint || v.colors.path]]) { line(P[a], P[b], 'rgba(0,0,0,.6)', W / 45); line(P[a], P[b], col, W / 75); }
     } else items.forEach(i => i[1]());
   }
-  const api = { build, at, onto, project, turnFor, paint };
+  const api = { build, at, onto, project, turnFor, paint, hull };
   if (typeof module !== 'undefined') module.exports = api; else root.Figure = api;
 })(globalThis);

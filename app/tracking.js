@@ -128,7 +128,7 @@
   function handPath(frames, len, aspect) {
     const out = frames.map(() => null); let run = [];
     const finish = () => {
-      const r = run; run = []; if (r.length < 2) return; const t = r.map(q => q.t), gap = (t.at(-1) - t[0]) / (t.length - 1), half = Math.max(len * 0.06, gap * 3.1);
+      const r = run; run = []; if (r.length < 2) return; const t = r.map(q => q.t), gap = (t.at(-1) - t[0]) / (t.length - 1), half = Math.max(len * 0.08, gap * 4.1);
       const k = r.map(q => { let s = 0, m = 0; for (const o of r) { const d = Math.abs(o.t - q.t) / (half * 1.5); if (d < 1) { s += (1 - d) * o.k; m += 1 - d; } } return s / m; });
       const [X, Y] = glide(t, [r.map((q, n) => (q.a[0] * k[n] + q.b[0] * (1 - k[n])) * aspect), r.map((q, n) => q.a[1] * k[n] + q.b[1] * (1 - k[n]))], half, t.map(() => 1));
       r.forEach((q, n) => out[q.n] = [q.t, X[n] / aspect, Y[n]]);
