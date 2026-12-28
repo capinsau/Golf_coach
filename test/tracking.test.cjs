@@ -32,3 +32,11 @@ test('a hidden foot stays put through the whole swing, follows the camera and ne
   for (const [pan, to, most] of [[0, 235, .001], [.0003, 170, .03]]) { const f = T.steady(make(pan), 5, .56, 8, 2), x = f.slice(30, to).map((q, i) => q.p[31][0] - pan * (i + 30)); assert.ok(Math.max(...x) - Math.min(...x) < most, `${pan}: ${Math.max(...x) - Math.min(...x)}`); }
   const f = T.steady(make(0), 5, .56, 8, 2); assert.equal(new Set(f.map(q => q.p[27][2])).size, 1); assert.ok(f[0].p[27][2] < T.SEEN); assert.equal(new Set(f.map(q => q.p[25][2] < T.SEEN)).size, 1);
 });
+test('the hands\' line is smooth, keeps its corner and ignores a hop to a hidden hand', () => {
+  const T = require('../app/tracking.js'), f = Array.from({ length: 90 }, (_, i) => { const t = i / 60, x = 0.5 + 0.2 * Math.sin(t * 4), y = 0.5 - 0.2 * Math.cos(t * 4), n = 0.004 * Math.sin(i * 2.3), p = Array.from({ length: 33 }, () => [0.5, 0.5, 1]); p[15] = [x + n, y - n, 1]; p[16] = i > 40 && i < 44 ? [x + 0.15, y, 0.6] : [x + n, y + n, 0.9]; return { t, p }; });
+  T.handPath(f, 1.5, 1).slice(4, -4).forEach(([t, x, y]) => assert.ok(Math.hypot(x - 0.5 - 0.2 * Math.sin(t * 4), y - 0.5 + 0.2 * Math.cos(t * 4)) < 0.012, `${t} ${x} ${y}`));
+});
+test('a hidden hand stays near the one that is seen', () => {
+  const T = require('../app/tracking.js'), f = Array.from({ length: 80 }, (_, i) => { const p = Array.from({ length: 33 }, (_, k) => [0.5, k / 33, 1]); p[27] = [0.5, 0.9, 1]; p[28] = [0.5, 0.9, 1]; p[11] = [0.5, 0.25, 1]; p[15] = [0.5, 0.5, 1]; p[16] = [i > 30 && i < 50 ? 0.8 : 0.53, 0.5, 0.6]; return { t: i / 60, p }; });
+  T.steady(f, 1.2, 1); for (const q of f) assert.ok(Math.hypot(q.p[16][0] - q.p[15][0], q.p[16][1] - q.p[15][1]) < 0.17); assert.ok(f.every(q => Math.abs(q.p[15][0] - 0.5) < 0.01));
+});

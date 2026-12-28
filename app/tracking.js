@@ -65,14 +65,14 @@
       if (hidden) for (const i of [ankle, heel, toe, knee]) { const v = mid(f.map(q => q.p[i][2])); for (const q of f) q.p[i] = [q.p[i][0], q.p[i][1], i === knee ? v : Math.min(v, SEEN - 0.01)]; } // always drawn the same way, instead of flickering between sure and unsure
       if (hidden) { const X = rolling(knee, 0, len / 6), Y = rolling(knee, 1, len / 6); f.forEach((q, n) => q.p[knee] = [X[n], Y[n], q.p[knee][2]]); }
     }
-    calm(f, len, aspect, tall);
+    calm(f, len, aspect, tall, until);
     return frames;
   }
 
   // The tracker's guess for each joint trembles from picture to picture even when the golfer is still. Fit a short line through the
   // neighbouring pictures, long enough to flatten the tremble. Where a joint really moves fast that line falls behind, so a
   // much shorter one takes over. Head, trunk and legs get the full effect; arms, which move fastest, only the short one.
-  function calm(f, len, aspect, tall) {
+  function calm(f, len, aspect, tall, until = Infinity) {
     const fit = (v, half) => f.map((q, n) => { // weighted straight line around each frame, read off at that frame
       let s = 0, sx = 0, sy = 0, xx = 0, xy = 0;
       for (const dir of [-1, 1]) for (let j = dir < 0 ? n : n + 1; j >= 0 && j < f.length; j += dir) {
@@ -93,7 +93,48 @@
         q[key][i] = [...scale.map((_, j) => long[j][n] + (short[j][n] - long[j][n]) * k), ...q[key][i].slice(scale.length)];
       });
     };
-    for (let i = 0; i < f[0].p.length; i++) { run('p', i, [aspect, 1], tall); run('w', i, [1, 1, 1], 1.7); }
+    // An arm behind the body or behind the other arm is only guessed at, and the guess hops about. Where a joint is not clearly
+    // seen, lead it along a steadier curve through the pictures where it was seen better. A clearly seen joint is left alone.
+    const t = f.map(q => q.t), sure = [], half = Math.max(len * 0.07, (t.at(-1) - t[0]) / (t.length - 1) * 3.1);
+    for (let i = 13; i < 23; i++) { const w = fit(f.map(q => q.p[i][2]), len * 0.05); f.forEach((q, n) => q.p[i] = [q.p[i][0], q.p[i][1], Math.min(1, Math.max(0, w[n]))]); sure[i] = f.map(q => q.p[i][2]); }
+    const lead = (key, i, scale) => {
+      if (!f.every(q => q[key]) || !sure[i].some(v => v < 0.9)) return; const G = glide(t, scale.map((k, j) => f.map(q => q[key][i][j] * k)), half, sure[i].map(v => 0.02 + v ** 4));
+      f.forEach((q, n) => { const u = Math.min(1, Math.max(0, (0.92 - sure[i][n]) / 0.2)), k = u * u * (3 - 2 * u); q[key][i] = [...scale.map((c, j) => q[key][i][j] + (G[j][n] / c - q[key][i][j]) * k), ...q[key][i].slice(scale.length)]; });
+    };
+    // Both hands hold the club, so a hidden hand cannot be far from one that is clearly seen.
+    const hold = () => { for (const q of f) { if (q.t > until) break; const p = q.p; for (const [a, b] of [[15, 16], [16, 15]]) { const u = Math.min(1, Math.max(0, (p[a][2] - p[b][2] - 0.1) / 0.15)), dx = (p[b][0] - p[a][0]) * aspect, dy = p[b][1] - p[a][1], d = Math.hypot(dx, dy) / tall, lim = 0.09; if (u && d > lim) { const k = 1 + ((lim + (d - lim) * 0.2) / d - 1) * u; p[b] = [p[a][0] + dx * k / aspect, p[a][1] + dy * k, p[b][2]]; } } } };
+    hold();
+    for (let i = 0; i < f[0].p.length; i++) { run('p', i, [aspect, 1], tall); run('w', i, [1, 1, 1], 1.7); if (i > 12 && i < 23) { lead('p', i, [aspect, 1]); lead('w', i, [1, 1, 1]); } }
+    hold();
+  }
+
+  // Read each point off a smooth curve fitted through its neighbours (a weighted parabola), so shakes go but corners stay.
+  // t: times. dims: [[x...], [y...], ...]. trust: how much each point counts. Points far off the curve are made to count less.
+  function glide(t, dims, half, trust) {
+    const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1], N = t.length;
+    const fit = (v, w8, n) => {
+      const S = [0, 0, 0, 0, 0], Y = [0, 0, 0]; let s = 0;
+      for (const dir of [-1, 1]) for (let j = dir < 0 ? n : n + 1; j >= 0 && j < N; j += dir) { const d = (t[j] - t[n]) / half; if (Math.abs(d) >= 1) break; let k = (1 - d * d) ** 2 * w8[j]; for (let i = 0; i < 5; i++) { S[i] += k; if (i < 3) Y[i] += k * v[j]; k *= d; } s++; }
+      const [a, b, c, d, e] = S, det = a * (c * e - d * d) - b * (b * e - c * d) + c * (b * d - c * c);
+      return s < 5 || det < 1e-7 * a ** 3 ? (a ? Y[0] / a : v[n]) : (Y[0] * (c * e - d * d) - b * (Y[1] * e - d * Y[2]) + c * (Y[1] * d - c * Y[2])) / det;
+    };
+    let w = trust;
+    for (let i = 0; i < 2; i++) { const off = t.map((_, n) => Math.hypot(...dims.map(v => v[n] - fit(v, w, n)))), lim = Math.max(1e-4, mid(off) * 5); w = off.map((o, n) => trust[n] * (o < lim ? (1 - (o / lim) ** 2) ** 2 + 0.001 : 0.001)); }
+    return dims.map(v => t.map((_, n) => fit(v, w, n)));
+  }
+
+  // The line the hands draw, for showing only: smooth, and gliding from one hand to the other when one is hidden.
+  // Returns [t, x, y] for every frame, or null where the hands are lost.
+  function handPath(frames, len, aspect) {
+    const out = frames.map(() => null); let run = [];
+    const finish = () => {
+      const r = run; run = []; if (r.length < 2) return; const t = r.map(q => q.t), gap = (t.at(-1) - t[0]) / (t.length - 1), half = Math.max(len * 0.06, gap * 3.1);
+      const k = r.map(q => { let s = 0, m = 0; for (const o of r) { const d = Math.abs(o.t - q.t) / (half * 1.5); if (d < 1) { s += (1 - d) * o.k; m += 1 - d; } } return s / m; });
+      const [X, Y] = glide(t, [r.map((q, n) => (q.a[0] * k[n] + q.b[0] * (1 - k[n])) * aspect), r.map((q, n) => q.a[1] * k[n] + q.b[1] * (1 - k[n]))], half, t.map(() => 1));
+      r.forEach((q, n) => out[q.n] = [q.t, X[n] / aspect, Y[n]]);
+    };
+    frames.forEach((q, n) => { const p = q.p; if (!p || !hands(p)) return finish(); const a = p[15], b = p[16]; run.push({ n, t: q.t, a, b, k: a[2] ** 2 / (a[2] ** 2 + b[2] ** 2) }); });
+    finish(); return out;
   }
 
   // Frame rate from presentation times, snapped to a usual camera rate when close.
@@ -144,6 +185,6 @@
   const verdict = r => r.found < 80 || r.inFrame < 60 || r.jumps > 8 ? 'poor'
     : r.found < 95 || r.body < 80 || r.inFrame < 90 || r.jumps > 2 ? 'fair' : 'good';
 
-  const api = { SEEN, poseAt, hands, steady, calm, frameRate, report, advice, verdict };
+  const api = { SEEN, poseAt, hands, glide, handPath, steady, calm, frameRate, report, advice, verdict };
   if (typeof module !== 'undefined') module.exports = api; else root.Tracking = api;
 })(globalThis);

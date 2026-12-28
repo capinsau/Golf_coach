@@ -129,18 +129,25 @@ $('fig').onpointermove = e => {
 $('fig').onpointerup = $('fig').onpointercancel = () => view3.drag = null;
 $('fig').onkeydown = e => { const s = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (s) { e.preventDefault(); e.stopPropagation(); view3.yaw += s * 0.15; draw3(); } };
 function draw() { g.clearRect(0, 0, c.width, c.height); paint(g, c.width, c.height, state.shown, state); if (state.tour?.show) mark(g, c.width, c.height, state.tour.show, state.shown); ringBall(); draw3(); }
-// opt: {body, path}, plus {frames, hand} for a swing other than the open one
+// The hands' line is worked out once for each set of frames.
+const lines = new WeakMap();
+function handLine(f, m, ratio) {
+  const len = m?.finish > m?.setup ? m.finish - m.setup : Math.max(1, (f.at(-1).t - f[0].t) / 3), key = [f.length, len.toFixed(2), state.steadied, state.calmed, state.busy && f === state.frames].join(), had = lines.get(f); if (had?.key === key) return had.line;
+  const line = T.handPath(f, len, ratio); lines.set(f, { key, line }); return line;
+}
+// opt: {body, path}, plus {frames, hand, marks} for a swing other than the open one
 function paint(g, W, H, now, opt) {
   const u = Math.max(2, Math.min(W, H) / 130), f = opt.frames || state.frames;
   if (opt.path && f.length && !(opt === state && state.tour?.show)) {
     g.lineWidth = u * 0.9; g.strokeStyle = LIME; g.lineJoin = g.lineCap = 'round'; g.setLineDash([]); g.beginPath();
-    let pen = false;
-    for (const { t, p } of f) {
-      if (t > now + 0.001) break;
-      if (!p) { pen = false; continue; }
-      const h = T.hands(p); if (!h) { pen = false; continue; }
-      pen ? g.lineTo(h[0] * W, h[1] * H) : g.moveTo(h[0] * W, h[1] * H); pen = true;
+    const l = []; let was = null; // a curve through the points, broken where the hands were lost
+    const put = () => { const n = l.length; if (n > 1) { g.moveTo(...l[0]); for (let i = 0; i < n - 1; i++) { const a = l[Math.max(0, i - 1)], b = l[i], c = l[i + 1], d = l[Math.min(n - 1, i + 2)]; g.bezierCurveTo(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0], c[1]); } } l.length = 0; };
+    for (const q of handLine(f, opt.marks, W / H)) {
+      if (!q) { put(); was = null; continue; }
+      if (q[0] > now + 0.001) { if (was && now > was[0]) { const k = (now - was[0]) / (q[0] - was[0]); l.push([(was[1] + (q[1] - was[1]) * k) * W, (was[2] + (q[2] - was[2]) * k) * H]); } break; }
+      l.push([q[1] * W, q[2] * H]); was = q;
     }
+    put();
     g.stroke();
   }
   const p = opt.body && T.poseAt(f, now);
@@ -343,7 +350,7 @@ $('height').value = set.height;
 $('height').onchange = e => { set.height = +e.target.value; if (state.mine) state.mine.height = set.height; save(); showNumbers(); };
 $('slow').onchange = e => { state.slow = +e.target.value; state.slowSet = true; showNumbers(); showReport(); };
 const aspect = () => v.videoWidth / v.videoHeight;
-const CALM = 2; // raise when steadying improves, so kept videos are done again on opening
+const CALM = 3; // raise when steadying improves, so kept videos are done again on opening
 const settle = (m, span) => { T.steady(state.frames, m ? m.finish - m.setup : span / 3, aspect(), m ? m.finish + (m.finish - m.setup) / 4 : undefined, m ? m.setup : null); state.calmed = CALM; };
 function locate() {
   const m = S.find(state.frames, aspect()), span = state.to - state.from;
@@ -877,7 +884,7 @@ function sFit() {
 }
 function sDraw(i) {
   if (!both.line) return;
-  both.sides.forEach((s, j) => { if (i != null && i !== j) return; const c2 = sEl[j].c, x = c2.getContext('2d'); x.clearRect(0, 0, c2.width, c2.height); if (both.skel) paint(x, c2.width, c2.height, s.shown, { body: true, path: true, frames: s.frames, hand: s.hand }); });
+  both.sides.forEach((s, j) => { if (i != null && i !== j) return; const c2 = sEl[j].c, x = c2.getContext('2d'); x.clearRect(0, 0, c2.width, c2.height); if (both.skel) paint(x, c2.width, c2.height, s.shown, { body: true, path: true, frames: s.frames, hand: s.hand, marks: s.marks }); });
   if (both.over) sFigures();
 }
 function sFigures() {

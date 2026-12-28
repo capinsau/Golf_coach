@@ -21,7 +21,9 @@
     for (const f of raw) for (const q of f) q[1] -= tilt * (q[2] - z0);
     // Down the line, depth runs along the target line, where a golfer stands close to upright at setup. A tilted phone makes them lean, so take that out.
     if (o.view === 'dtl') { const up = mid(s[11], s[12]), low = mid(L, R), lean = Math.max(-0.7, Math.min(0.7, (up[2] - low[2]) / ((up[1] - low[1]) || 1))), y0 = low[1]; for (const f of raw) for (const q of f) q[2] -= lean * (q[1] - y0) + low[2]; }
-    const foot = mid(L, R); return { foot, path: ok.map((f, i) => ({ t: f.t, q: raw[i], h: mid(raw[i][15], raw[i][16]) })), ground: Math.max(...[29, 30, 31, 32].map(i => s[i][1])) + 0.03 };
+    const foot = mid(L, R), t = ok.map(f => f.t), hs = raw.map(q => mid(q[15], q[16])); // the line the hands draw is smoothed on its own
+    const H = root.Tracking ? root.Tracking.glide(t, [0, 1, 2].map(j => hs.map(q => q[j])), Math.max(0.1 * o.slow, (t.at(-1) - t[0]) / (t.length - 1) * 3.1), t.map(() => 1)) : null;
+    return { foot, path: ok.map((f, i) => ({ t: f.t, q: raw[i], h: H ? H.map(v => v[i]) : hs[i] })), ground: Math.max(...[29, 30, 31, 32].map(i => s[i][1])) + 0.03 };
   }
   // The figure at any moment, blended between frames. Null where the tracker had nobody for a while.
   function at(model, t, gap) {
