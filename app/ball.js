@@ -5,7 +5,7 @@
   function prepare(img) {
     const { w, h, data } = img, W = w + 1, sum = new Float64Array(W * (h + 1)), white = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, v = Math.min(data[i], data[i + 1], data[i + 2]); white[y * w + x] = v; row += v; sum[(y + 1) * W + x + 1] = sum[y * W + x + 1] + row; } }
-    return { w, h, white, sum };
+    return { w, h, white, sum, data };
   }
   function box(m, x, y, r) { // total and area of a square around x, y
     const a = Math.max(0, Math.round(x - r)), b = Math.min(m.w, Math.round(x + r) + 1), c = Math.max(0, Math.round(y - r)), d = Math.min(m.h, Math.round(y + r) + 1), W = m.w + 1;
@@ -52,6 +52,12 @@
     let i = seen.length - 1; while (i >= 0 && !seen[i].ok) i--;
     return i < 1 || seen.length - 1 - i < 2 || seen.slice(0, i + 1).filter(q => q.ok).length < (i + 1) * 0.85 ? null : { last: seen[i].t, gone: seen[i + 1].t };
   }
-  const api = { prepare, contrast, roundness, spots, find, near, there, leaves };
+  // How different the ball's own spot looks in one picture and in a later one, when only the ground is left. High when the club is on it.
+  function covered(m, later, spot) {
+    const r = Math.max(2, Math.round(spot.d * 0.45)); let s = 0, n = 0;
+    for (let y = Math.max(0, spot.y - r); y <= Math.min(m.h - 1, spot.y + r); y++) for (let x = Math.max(0, spot.x - r); x <= Math.min(m.w - 1, spot.x + r); x++) { const i = (y * m.w + x) * 4; for (let c = 0; c < 3; c++) s += Math.abs(m.data[i + c] - later.data[i + c]); n += 3; }
+    return n ? s / n : 0;
+  }
+  const api = { prepare, contrast, roundness, spots, find, near, there, leaves, covered };
   if (typeof module !== 'undefined') module.exports = api; else root.Ball = api;
 })(globalThis);

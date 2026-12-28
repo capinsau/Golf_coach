@@ -532,18 +532,18 @@ async function findBall(tap) {
     if (!spot) out = { no: tap ? 'tap' : 'none' };
     // Then go through every picture around impact. If it had already gone at the start, impact was marked late, so begin at the top.
     for (const from of [m.impact - down * 0.35, m.top]) {
-      if (!spot || out) break; const b = { ...spot }, seen = [], path = [], step = 1 / state.fps, n = Math.ceil((Math.min(end, m.impact + down * 0.55) - from) / step); let was = -1;
+      if (!spot || out) break; const b = { ...spot }, seen = [], path = [], step = 1 / state.fps, n = Math.ceil((Math.min(end, m.impact + down * 0.55) - from) / step); let was = -1, next = null, late = null; // the first picture without the ball, and the newest one
       for (let i = 0; i <= n; i++) {
         if (state.stop) { out = { no: 'stop' }; break; } if (gone()) return;
-        const t = await seek(from + (i + 0.4) * step); if (t === was) continue; was = t; const ok = B.there(G.grab(), b); seen.push({ t, ok }); if (ok) path.push([t, b.x / G.W, (b.y + G.y0) / G.H]);
+        const t = await seek(from + (i + 0.4) * step); if (t === was) continue; was = t; const g = G.grab(), ok = B.there(g, b); seen.push({ t, ok }); late = g; if (ok) { path.push([t, b.x / G.W, (b.y + G.y0) / G.H]); next = null; } else next ||= g;
         busy('Watching the ball', i / n);
       }
-      const l = !out && B.leaves(seen); if (l) out = { ...l, path, r: b.d / 2 / G.W, times: seen.map(q => q.t) };
+      const l = !out && B.leaves(seen); if (l) out = { ...l, hidden: B.covered(next, late, b) > 40, path, r: b.d / 2 / G.W, times: seen.map(q => q.t) };
     }
-    out ||= { no: 'stays' };
+    out ||= { no: 'stays' }; if (out.last != null) out.hit = out.hidden ? out.gone : out.last; // at normal speed the club can already be on the ball, hiding it
   } catch (e) { console.error(e); out = { no: 'frame' }; }
   if (gone()) return;
-  if (out.last != null) { state.ball = out; try { await ballPics(gone); } catch (e) { console.error(e); } if (gone()) return; at = out.last; } else state.ball = out;
+  if (out.last != null) { state.ball = out; try { await ballPics(gone); } catch (e) { console.error(e); } if (gone()) return; at = out.hit; } else state.ball = out;
   try { await seek(at + 0.4 / state.fps); } catch {} if (gone()) return;
   setBusy(false); show(at); showBall();
 }
@@ -552,25 +552,25 @@ async function ballPics(gone) { // the last picture with the ball, and the next 
   const x0 = Math.min(v.videoWidth - side, Math.max(0, q[1] * v.videoWidth - side / 2)), y0 = Math.min(v.videoHeight - side, Math.max(0, q[2] * v.videoHeight - side * 0.62));
   for (const [n, t] of b.times.slice(i, i + 3).entries()) {
     await seek(t + 0.1 / state.fps); if (gone()) return; const f = document.createElement('figure'), el = document.createElement('canvas'), cap = document.createElement('figcaption'); el.width = el.height = Math.min(720, Math.round(side));
-    el.getContext('2d').drawImage(v, x0, y0, side, side, 0, 0, el.width, el.height); el.setAttribute('role', 'img'); cap.textContent = ['Ball still there', 'Next picture', 'One after'][n]; el.setAttribute('aria-label', cap.textContent); f.append(el, cap); $('ballpics').append(f);
+    el.getContext('2d').drawImage(v, x0, y0, side, side, 0, 0, el.width, el.height); el.setAttribute('role', 'img'); cap.textContent = ['Ball still there', b.hidden ? 'Club on the ball' : 'Next picture', 'One after'][n]; el.setAttribute('aria-label', cap.textContent); f.append(el, cap); $('ballpics').append(f);
   }
 }
 function showBall() {
   const b = state.ball, ok = b?.last != null; $('ballres').hidden = !ok; $('ballgo').textContent = b && !b.no ? 'Find it again' : 'Find the ball'; $('ballgo').classList.toggle('main', !ok);
-  $('ballp').textContent = !b ? 'Finds the ball and the exact picture where it leaves. That shows when impact really happened, which makes your tempo and impact numbers more accurate.' : ok ? 'Found it. Check the ring on the video and the pictures below.' : BALLNO[b.no];
+  $('ballp').textContent = !b ? 'Finds the ball and the picture where the club hits it. That shows when impact really happened, which makes your tempo and impact numbers more accurate.' : ok ? 'Found it. Check the ring on the video and the pictures below.' : BALLNO[b.no];
   if (!ok || !state.marks) return;
-  const m = state.marks, off = m.impact - b.last, same = Math.abs(off) < 0.6 / state.fps, fits = b.last > m.top && b.last < m.finish, real = Math.abs(off) / (state.slow || 1), out = [];
-  out.push(['Ball leaves', secs(b.last), same ? 'Impact is marked at this moment.' : `Impact is marked ${Math.abs(off).toFixed(2)} s ${off < 0 ? 'before' : 'after'} this on the video${state.slow > 1 ? `, which is ${real.toFixed(3)} s in real time` : ''}.${fits ? '' : ' It does not fall between your Top and Finish positions, so check those first.'}`]);
+  const m = state.marks, off = m.impact - b.hit, same = Math.abs(off) < 0.6 / state.fps, fits = b.hit > m.top && b.hit < m.finish, real = Math.abs(off) / (state.slow || 1), out = [];
+  out.push(['Ball is hit', secs(b.hit), same ? 'Impact is marked at this moment.' : `Impact is marked ${Math.abs(off).toFixed(2)} s ${off < 0 ? 'before' : 'after'} this on the video${state.slow > 1 ? `, which is ${real.toFixed(3)} s in real time` : ''}.${fits ? '' : ' It does not fall between your Top and Finish positions, so check those first.'}`]);
   const real2 = state.fps * state.slow; out.push(['How exact this is', `within ${Math.max(1, Math.round(1000 / real2))} ms`, real2 >= 200 ? 'As good as a phone gets.' : 'Slow motion would narrow this down.']);
   if (set.view === 'dtl' && !(state.result?.wrongView || state.result?.flipped)) {
     const p = T.poseAt(state.frames, m.top, 0.3), way = set.hand === 'right' ? 1 : -1, q = b.path[0], gap = p && ((q[1] - (p[31][0] + p[32][0]) / 2) * aspect() * way) / S.stature(state.frames, aspect()) * set.height;
-    if (gap > 5 && gap < 60) out.push(['Toes to ball', `about ${Math.round(gap)} in (${Math.round(gap * 2.54)} cm)`, 'Rough, give or take 3 in. There is no right number, but it should stay the same with the same club.']);
+    if (gap > 5 && gap < 60) out.push(['Toes to ball', `about ${Math.round(gap)} in (${Math.round(gap * 2.54)} cm)`, 'Rough, and it can be several inches out. Only compare it between videos filmed from the same spot, with the same club.']);
   }
   $('balln').innerHTML = out.map(([n, big, sub]) => `<div><dt>${n}</dt><dd class="big">${big}</dd><dd class="sub">${sub}</dd></div>`).join('');
   $('balluse').hidden = same || !fits;
 }
 $('ballgo').onclick = () => findBall();
-$('balluse').onclick = () => { if (state.busy || state.ball?.last == null) return; state.marks.impact = state.ball.last; state.touched.add('impact'); state.cast = null; showNumbers(); $('ballp').textContent = 'Impact now uses the ball. Your tempo, impact numbers and coaching have been worked out again.'; };
+$('balluse').onclick = () => { if (state.busy || state.ball?.last == null) return; state.marks.impact = state.ball.hit; state.touched.add('impact'); state.cast = null; showNumbers(); $('ballp').textContent = 'Impact now uses the ball. Your tempo, impact numbers and coaching have been worked out again.'; };
 $('balltap').onclick = async () => {
   if (state.busy) return; endTour(); v.pause(); const load = state.load; state.busy = true; try { await reach(state.marks.top); } catch {} state.busy = false; if (load !== state.load) return;
   const el = $('ballc'), k = Math.min(1, 1080 / v.videoWidth); el.width = Math.round(v.videoWidth * k); el.height = Math.round(v.videoHeight * k * 0.55); el.getContext('2d').drawImage(v, 0, v.videoHeight * 0.45, v.videoWidth, v.videoHeight * 0.55, 0, 0, el.width, el.height); $('ballpick').hidden = false;

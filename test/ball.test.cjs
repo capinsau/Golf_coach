@@ -13,3 +13,7 @@ test('follows a slightly moving phone and notices when the ball goes', () => {
   const l = B.leaves(seen); assert.equal(l.last, 11 / 30); assert.equal(l.gone, 12 / 30);
 });
 test('flicker is not a ball leaving', () => { assert.equal(B.leaves([1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0].map((ok, t) => ({ t, ok: !!ok }))), null); assert.equal(B.leaves([1, 1, 1, 1].map((ok, t) => ({ t, ok: true }))), null); assert.equal(B.leaves([0, 0, 0].map((x, t) => ({ t, ok: false }))), null); });
+test('a club covering the ball is told apart from bare ground', () => {
+  const spot = { x: 220, y: 130, d: 13 }, club = mat(false); for (let y = 122; y < 140; y++) for (let x = 212; x < 230; x++) { const i = (y * 300 + x) * 4; club.data[i] = club.data[i + 1] = club.data[i + 2] = 120; }
+  assert.ok(B.covered(club, mat(false), spot) > 40); assert.ok(B.covered(mat(false), mat(false), spot) < 5);
+});
