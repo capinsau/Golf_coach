@@ -101,7 +101,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   <div class="stage">
     <div class="guide" id="guide">
       <svg viewBox="0 0 300 260" role="img" aria-labelledby="gt"><title id="gt">Where to put the phone, seen from above</title><g id="plan"></g></svg>
-      <div><h2 id="gh"></h2><ul id="gl"></ul><label class="file main" for="file">Choose a swing video</label><p class="note">Your video stays on this device.</p></div>
+      <div><h2 id="gh"></h2><ul id="gl"></ul><label class="file main" for="file">Choose a swing video</label><p class="note">Your video stays on this device.</p><p class="note"><a href="ball-tracking/" style="color:inherit">Ball tracking (only)</a>: follow the ball and download the video</p></div>
     </div>
     <div class="box" id="box" hidden><video id="v" muted playsinline preload="auto"></video><canvas id="c"></canvas>
       <div id="tour" hidden><div aria-live="polite"><strong id="tt"></strong><p id="tp"></p></div><div class="row"><button id="tnext">Next</button><button id="tstop">Close</button></div></div></div>
@@ -171,6 +171,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   <section class="stack">
     <h2>Ball</h2><p id="ballp" aria-live="polite"></p>
     <div class="row"><button id="ballgo" class="main">Find the ball</button><button id="balltap">Point to it myself</button></div>
+    <p class="note"><a href="ball-tracking/" style="color:inherit">Ball tracking (only)</a>: draw the path of the ball and download the video</p>
     <div class="stack" id="ballpick" hidden><p>Tap the ball in this picture. It shows the top of your swing.</p><canvas id="ballc" aria-label="The top of your swing. Tap the ball."></canvas><div class="row"><button id="ballx">Cancel</button></div></div>
     <div class="stack" id="ballres" hidden>
       <div id="ballpics"></div>

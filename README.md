@@ -7,6 +7,9 @@ Swing tracker, positions and measurements, coaching, and saved swings. Runs enti
 - `app/swing.js`: pure functions that find setup, top, impact and finish, and measure them
 - `app/coach.js`: coaching rules, limits and drills (general guides, not reviewed by an instructor)
 - `app/ball.js`: finds the ball (there at the top, gone after impact) and the picture where it leaves
+- `app/flight.js`: follows the ball after it is hit
+- `app/ball-tracking/`: the separate "Ball tracking (only)" page, which draws the trace and makes a video to download
+- `app/lib/mp4-muxer.js`: mp4-muxer 5.2.2 (MIT), writes the downloaded video file
 - `app/figure.js`: the 3D figure (picture gives across and up, the tracker gives only depth)
 - `app/compare.js`: lines two swings up in time and size, for playing them side by side
 - `app/history.js`: what a saved swing holds, how two are compared, backup format

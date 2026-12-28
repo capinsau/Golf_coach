@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Ball tracking (only)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png"><link rel="apple-touch-icon" href="../icons/apple-180.png"><meta name="theme-color" content="#171d1a">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111613);--panel:light-dark(#f3f5f3,#1a211d);--ink:light-dark(#141a16,#edf2ee);--soft:light-dark(#566059,#a3afa7);--line:light-dark(#dde2de,#303a34);--field:#171d1a;--key:light-dark(#17663d,#6cd19a);--onkey:light-dark(#fff,#0c1a12);--flag:light-dark(#b3261e,#ff8f86);--raise:light-dark(#fff,#37433c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2{font-weight:700;line-height:1.2;letter-spacing:-.012em;margin:0}h1{font-size:18px}h2{font-size:20px}p{margin:0;max-width:66ch}a{color:inherit}
+.bar{background:var(--field);color:#fff;display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid #2b342f}.bar h1{flex:1}.bar a{font-size:14px;color:#a9b5ad;display:block;font-weight:500;padding:4px 0}.bar svg{flex:none}
+button,.file{font:600 15px/1.2 inherit;font-family:inherit;min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button:disabled{opacity:.45;cursor:default}button.main,a.main{background:var(--key);border-color:var(--key);color:var(--onkey)}.file{background:#fff;color:#171d1a;border-color:#fff;position:relative}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+:focus-visible,.file:focus-within{outline:3px solid var(--key);outline-offset:2px}.bar :focus-visible,.bar .file:focus-within,.viewer :focus-visible{outline-color:#6cd19a}
+.viewer{background:var(--field);color:#fff;color-scheme:dark;--ink:#fff;--soft:#a9b5ad;--line:#3a453f;--key:#fff;--onkey:#171d1a;padding:12px 0 18px;display:grid;gap:12px;justify-items:center;align-content:start}
+#box{position:relative;border-radius:6px;overflow:hidden;line-height:0}#box video,#box canvas{position:absolute;inset:0;width:100%;height:100%}#box.pick{cursor:crosshair;touch-action:none;box-shadow:0 0 0 2px #d9f25c}
+#ctl{width:100%;max-width:680px;padding:0 16px;display:grid;gap:10px}#ctl input[type=range]{width:100%;height:28px;accent-color:#d9f25c;margin:0}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row.mid{justify-content:center}#now{color:var(--soft);font-variant-numeric:tabular-nums;font-size:14px}
+main{padding:24px 16px 64px;max-width:760px;margin:auto;display:grid;gap:28px;align-content:start}section{display:grid;gap:12px}
+progress{width:100%;height:8px;accent-color:var(--key)}#err{color:var(--flag);font-weight:600}.soft{color:var(--soft);font-size:15px}ul{margin:0;padding-left:20px}li{margin:6px 0}
+fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}legend{font-weight:600;padding:0;margin-bottom:8px}fieldset label{border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-weight:500}fieldset label:has(:checked){border-color:var(--key);box-shadow:inset 0 0 0 1px var(--key)}fieldset i{width:18px;height:18px;border-radius:50%;background:var(--c);border:1px solid rgba(0,0,0,.35)}fieldset input{accent-color:var(--key);margin:0}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+@media(min-width:980px){.work{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(400px,1fr);min-height:calc(100vh - 80px)}.viewer{position:sticky;top:0;height:100vh}main{margin:0;padding:28px 32px 72px}}
+</style></head><body>
+<header class="bar"><svg viewBox="0 0 192 192" width="32" height="32" aria-hidden="true"><path d="M138 45A64 64 0 1 0 129 147" fill="none" stroke="#6cd19a" stroke-width="16" stroke-linecap="round"/><path d="M138 47L96 94l28 38" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="146" cy="138" r="14" fill="#fff"/></svg><h1>Ball tracking (only)<a href="../">Go to Golf swing coach</a></h1><label class="file">Open video<input type="file" id="file" accept="video/*"></label></header>
+<div class="work">
+<div class="viewer" id="viewer" hidden>
+  <div id="box"><video id="v" muted playsinline preload="auto"></video><canvas id="c"></canvas></div>
+  <div id="ctl"><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position in the video"><div class="row mid"><button id="prev" aria-label="Back one picture">&minus;1</button><button id="play">Play</button><button id="next" aria-label="Forward one picture">+1</button><span id="now"></span></div></div>
+</div>
+<main>
+  <p id="err" role="alert" hidden></p>
+  <section id="intro"><h2>Follow the ball and download the video</h2><p>Open a video of a shot. The app follows the ball, draws its path, and gives you a new video with the trace on it. Your video stays on this device.</p>
+    <ul><li>Stand the phone on something so it does not move, behind you and looking at the target.</li><li>Keep the ball in the picture before the hit, and leave room above for it to climb.</li><li>60 pictures a second or slow motion works best. A white ball against sky, grass or a dark mat is easiest to follow.</li></ul></section>
+  <section id="s1" hidden><h2>1. Point to the ball</h2><p id="m1">Move to a moment before the hit when the ball is lying still and easy to see, then tap it on the video.</p></section>
+  <section id="work" hidden><p id="wm" role="status"></p><progress id="wp" max="1" value="0"></progress><div><button id="stop">Stop</button></div></section>
+  <section id="s2" hidden><h2>2. Check the trace</h2><p id="m2" role="status"></p>
+    <div class="row"><button id="fix" aria-pressed="false">Fix the trace</button><button id="again">Start again</button></div>
+    <div id="fixer" hidden><p class="soft" style="margin-bottom:12px">Step through with &minus;1 and +1. Press on the video where the ball is, slide to line up the cross, then let go. The point is set for that picture.</p><div class="row"><button id="del">Remove point here</button><button id="cut">End trace here</button></div></div>
+    <fieldset id="col"><legend>Trace color</legend><label><input type="radio" name="col" value="#ffe14d" checked><i style="--c:#ffe14d"></i>Yellow</label><label><input type="radio" name="col" value="#ff4d42"><i style="--c:#ff4d42"></i>Red</label><label><input type="radio" name="col" value="#ffffff"><i style="--c:#fff"></i>White</label><label><input type="radio" name="col" value="#3fc6ff"><i style="--c:#3fc6ff"></i>Blue</label></fieldset></section>
+  <section id="s3" hidden><h2>3. Download the video</h2>
+    <fieldset id="part"><legend>How much of it</legend><label><input type="radio" name="part" value="hit" checked>Around the shot</label><label><input type="radio" name="part" value="all">Whole video</label></fieldset>
+    <p class="soft" id="m3"></p><div class="row"><button id="make" class="main">Make the video</button><a id="dl" class="file main" hidden>Download</a><button id="share" hidden>Share</button></div></section>
+  <details><summary>What this can and cannot do</summary><p>It draws where the ball is seen in the picture, for as long as it can be seen. It does not guess the rest of the flight, and one phone cannot measure ball speed, spin or carry. The downloaded video has no sound.</p></details>
+</main></div>
+<script src="../ball.js"></script><script src="../flight.js"></script><script src="../lib/mp4-muxer.js"></script><script src="trace.js"></script>
+</body></html>

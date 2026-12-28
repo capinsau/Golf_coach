@@ -44,8 +44,8 @@
     if (ok) { spot.x = p.x; spot.y = p.y; } return ok;
   }
   // Someone pointed at it: the most ball-like spot close by.
-  function near(m, x, y, size) {
-    const s = spots(m, size).filter(p => Math.hypot(p.x - x, p.y - y) < Math.max(size * 1.5, p.d * 1.2)); return s[0] || null;
+  function near(m, x, y, size, reach = size * 1.5) {
+    const far = p => Math.hypot(p.x - x, p.y - y), s = spots(m, size).filter(p => far(p) < Math.max(reach, p.d * 1.2)); return s.sort((a, b) => b.s * (1 - far(b) / reach / 3) - a.s * (1 - far(a) / reach / 3))[0] || null;
   }
   // seen: [{t, ok}] in order. The last frame with the ball, once it stays away for good. Null when it never leaves, or was not steadily there.
   function leaves(seen) {
