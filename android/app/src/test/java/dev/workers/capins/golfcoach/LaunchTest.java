@@ -18,7 +18,7 @@ import org.robolectric.shadows.ShadowLooper;
 
 /** Opens the app the way a tap on its icon does. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {28, 36})
+@Config(sdk = {28, 36}, shadows = StrictPackageManager.class)
 public class LaunchTest {
     private void browser(boolean trusted) throws Exception {
         ShadowPackageManagerHelper.add("com.android.chrome", trusted);
@@ -36,6 +36,18 @@ public class LaunchTest {
     }
 
     @Test public void opensWithChrome() throws Exception { browser(true); assertEquals("https://golf-coach.capins.workers.dev/", open().getDataString()); }
+
+    @Test public void opensWithSamsungInternet() throws Exception {
+        ShadowPackageManagerHelper.add("com.sec.android.app.sbrowser", true);
+        Intent i = open();
+        assertEquals("https://golf-coach.capins.workers.dev/", i.getDataString());
+        assertEquals("com.sec.android.app.sbrowser", i.getPackage());
+    }
+
+    @Test public void offersSiteSettings() throws Exception {
+        browser(true); open();
+        assertEquals(1, RuntimeEnvironment.getApplication().getSystemService(android.content.pm.ShortcutManager.class).getDynamicShortcuts().size());
+    }
 
     @Test public void opensWithAPlainBrowser() throws Exception { browser(false); assertEquals("https://golf-coach.capins.workers.dev/", open().getDataString()); }
 

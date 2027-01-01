@@ -18,7 +18,7 @@ final class ShadowPackageManagerHelper {
         p.signingInfo = org.robolectric.shadow.api.Shadow.newInstanceOf(SigningInfo.class); shadowOf(p.signingInfo).setSignatures(p.signatures); pm.installPackage(p);
         ComponentName a = new ComponentName(pkg, pkg + ".Main"), s = new ComponentName(pkg, pkg + ".Tabs"); pm.addActivityIfNotPresent(a); pm.addServiceIfNotPresent(s);
         IntentFilter web = new IntentFilter(Intent.ACTION_VIEW); web.addCategory(Intent.CATEGORY_BROWSABLE); web.addCategory(Intent.CATEGORY_DEFAULT); web.addDataScheme("https"); web.addDataScheme("http"); pm.addIntentFilterForActivity(a, web);
-        IntentFilter tabs = new IntentFilter("android.support.customtabs.action.CustomTabsService"); if (trusted) { tabs.addCategory("androidx.browser.trusted.category.TrustedWebActivities"); tabs.addCategory("androidx.browser.trusted.category.TrustedWebActivitySplashScreensV1"); } pm.addIntentFilterForService(s, tabs);
+        IntentFilter tabs = new IntentFilter("android.support.customtabs.action.CustomTabsService"); if (trusted) { tabs.addCategory("androidx.browser.trusted.category.TrustedWebActivities"); tabs.addCategory("androidx.browser.trusted.category.TrustedWebActivitySplashScreensV1"); tabs.addCategory("androidx.browser.trusted.category.LaunchSiteSettings"); } pm.addIntentFilterForService(s, tabs);
         // A browser that says yes to everything
         IBinder yes = new Binder() {
             @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) {
