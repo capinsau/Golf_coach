@@ -2,8 +2,13 @@
 <resources>
     <string name="app_name">Swing coach</string>
     <string name="site" translatable="false">https://golf-coach.capins.workers.dev/</string>
-    <string name="files" translatable="false">dev.workers.capins.golfcoach.files</string>
     <string name="asset_statements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://golf-coach.capins.workers.dev\" } }]</string>
+    <string name="stopped">Swing coach stopped last time. Please copy the details below and send them on so it can be fixed.</string>
+    <string name="copy">Copy the details</string>
+    <string name="copied">Copied</string>
+    <string name="again">Try the app again</string>
+    <string name="browser">Open in my browser</string>
+    <string name="none">No browser found</string>
     <color name="back">#171d1a</color>
     <style name="App" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/back</item>
