@@ -1,0 +1,4 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": { "namespace": "android_app", "package_name": "dev.workers.capins.golfcoach", "sha256_cert_fingerprints": ["4C:D9:E6:AE:FA:20:99:69:57:34:FA:3C:1A:71:75:96:79:30:C0:92:7F:78:33:02:68:92:CC:E1:6E:B9:EF:F5"] }
+}]

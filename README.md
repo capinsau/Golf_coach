@@ -15,6 +15,8 @@ Swing tracker, positions and measurements, coaching, and saved swings. Runs enti
 - `app/history.js`: what a saved swing holds, how two are compared, backup format
 - `app/lib/`: MediaPipe Tasks Vision (Apache 2.0) and its pose models (`full`, `heavy`)
 - `app/manifest.webmanifest`, `app/sw.js`, `app/icons/`: let phones install it and open it offline
+- `android/`: the Android app. It shows the website full screen in the phone's browser engine, so site updates reach it without a new build. Build with `GOLF_KEY=/path/key.properties gradle -p android assembleRelease` (or `bundleRelease` for the Play Store). The signing key is not in this repository; updates must be signed with the same one
+- `app/.well-known/assetlinks.json`: proves to Android that the app and the site belong together. It holds the key's public fingerprint; add Google's too if the app goes on the Play Store
 - `wrangler.jsonc`: Cloudflare settings; every push to `main` redeploys once the repository is connected there
 - `npm test`: unit tests
 

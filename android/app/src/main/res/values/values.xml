@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Swing coach</string>
+    <string name="site" translatable="false">https://golf-coach.capins.workers.dev/</string>
+    <string name="files" translatable="false">dev.workers.capins.golfcoach.files</string>
+    <string name="asset_statements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://golf-coach.capins.workers.dev\" } }]</string>
+    <color name="back">#171d1a</color>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/back</item>
+    </style>
+</resources>

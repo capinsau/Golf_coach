@@ -1,2 +1,13 @@
 node_modules
 .wrangler
+
+# Android: build output, and the signing key, which must never be published
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+key.properties
